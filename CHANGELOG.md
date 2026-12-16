@@ -11,6 +11,9 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 - The file watcher ignores the folders the analysis skips (`dist`, `build`, `coverage`, `.next`, `vendor`…) and worktrees inside dot folders (`.claude/worktrees`), whose documents no longer appear in the Library.
 - Documents larger than 256 KB are cut in the Library, and the index carries at most 24 MB of document text.
 
+### Fixed: parallel lanes
+- Lanes of one task no longer read a subtask file while another lane is writing it, nor take that write for an agent's edit and undo it. Either could stop a lane with "the subtask graph has problems" or leave a finished subtask as pending.
+
 ## [1.11.0] - 2026-10-13
 
 ### Added: the work graph, parallel lanes guided by the code

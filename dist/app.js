@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 import {
   main
-} from "./chunk-5T46HHHN.js";
-import "./chunk-KM2PQZAX.js";
-import "./chunk-BV6UAID4.js";
-import "./chunk-CF3QWGP5.js";
-import "./chunk-PSBJEHNW.js";
-import "./chunk-CPISCDTN.js";
+} from "./chunk-SDJRYJJK.js";
+import "./chunk-G6S5MPEX.js";
+import "./chunk-7GBAVF4K.js";
+import "./chunk-UQQYTRC6.js";
+import "./chunk-YQGQVZYO.js";
+import "./chunk-7DKB632V.js";
 import "./chunk-CJM6UDEI.js";
-import "./chunk-MV66CFUZ.js";
-import "./chunk-7NWRWT3R.js";
+import "./chunk-WJQWR7TF.js";
+import "./chunk-BFNFWNXA.js";
 import {
   colorEnabled,
   style
-} from "./chunk-NBABBXKT.js";
+} from "./chunk-45BDD3Y3.js";
 import "./chunk-5ZWVM3IA.js";
 import "./chunk-YL4AI5AN.js";
 
@@ -29,8 +29,8 @@ async function launcher() {
   const [{ default: React }, { render }, { HomeScreen }, { projectSnapshot }] = await Promise.all([
     import("react"),
     import("ink"),
-    import("./HomeScreen-HNSETI3U.js"),
-    import("./snapshot-H5BZJPWB.js")
+    import("./HomeScreen-AF7IUBNF.js"),
+    import("./snapshot-7Z5HZSYI.js")
   ]);
   let chosen;
   const app = render(React.createElement(HomeScreen, { snapshot: await projectSnapshot(), onRun: (argv) => {

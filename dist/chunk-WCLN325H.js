@@ -1,15 +1,15 @@
 import {
   commandRegistry
-} from "./chunk-KM2PQZAX.js";
+} from "./chunk-G6S5MPEX.js";
 import {
   INSTRUCTION_ADAPTERS
-} from "./chunk-BV6UAID4.js";
+} from "./chunk-7GBAVF4K.js";
 import {
   buildGraph,
   churn,
   inspectProject,
   rankHotspots
-} from "./chunk-CPISCDTN.js";
+} from "./chunk-7DKB632V.js";
 import {
   IGNORED_DIRS,
   loadConfig,
@@ -19,7 +19,7 @@ import {
   requirePreset,
   sectionBody,
   taskStage
-} from "./chunk-NBABBXKT.js";
+} from "./chunk-45BDD3Y3.js";
 
 // src/core/lens-index.js
 import { mkdir, open, readFile, readdir, stat, writeFile } from "fs/promises";

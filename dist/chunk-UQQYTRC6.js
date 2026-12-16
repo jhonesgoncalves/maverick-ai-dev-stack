@@ -4,7 +4,7 @@ import {
   checkProtected,
   lacksGitBaseline,
   restoreBackup
-} from "./chunk-CPISCDTN.js";
+} from "./chunk-7DKB632V.js";
 import {
   loopSettings
 } from "./chunk-CJM6UDEI.js";
@@ -13,10 +13,10 @@ import {
   inPlace,
   repoInfo,
   resolveRef
-} from "./chunk-7NWRWT3R.js";
+} from "./chunk-BFNFWNXA.js";
 import {
   detectStack
-} from "./chunk-NBABBXKT.js";
+} from "./chunk-45BDD3Y3.js";
 
 // src/flows/guard.js
 import { mkdtemp, rm } from "fs/promises";

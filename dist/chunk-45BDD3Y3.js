@@ -937,8 +937,9 @@ function overlaps(a, b) {
 }
 
 // src/subtasks/graph.js
-import { mkdir as mkdir2, readdir as readdir3, readFile as readFile6, writeFile as writeFile2 } from "fs/promises";
-import { dirname as dirname3, join as join6, resolve as resolve3 } from "path";
+import { randomBytes } from "crypto";
+import { mkdir as mkdir2, readdir as readdir3, readFile as readFile6, rename, writeFile as writeFile2 } from "fs/promises";
+import { basename as basename3, dirname as dirname3, join as join6, resolve as resolve3 } from "path";
 import { z as z3 } from "zod";
 
 // src/core/lock.js
@@ -1004,16 +1005,25 @@ var dirFor = (taskDir) => join6(taskDir, "subtasks");
 var lockBase = (taskDir) => join6(maverickHome(), "locks", sha256(resolve3(taskDir)).slice(0, 24));
 var withGraphLock = (taskDir, fn) => withFileLock(`${lockBase(taskDir)}.lock`, fn);
 async function harnessWrite(taskDir, path, content) {
-  await writeFile2(path, content);
   const journal = `${lockBase(taskDir)}.journal.json`, entries = await readFile6(journal, "utf8").then(JSON.parse).catch(() => ({}));
-  entries[resolve3(path)] = sha256(content);
+  const key = resolve3(path), next = sha256(content), record = (value) => {
+    entries[key] = value;
+    return replaceFile(journal, JSON.stringify(entries), dirname3(journal));
+  };
   await mkdir2(dirname3(journal), { recursive: true });
-  await writeFile2(journal, JSON.stringify(entries));
+  await record([entries[key], next].flat().filter(Boolean));
+  await replaceFile(path, content, taskDir);
+  await record(next);
+}
+async function replaceFile(path, content, dir) {
+  const temporary = join6(dir, `.${basename3(path)}.${process.pid}.${randomBytes(4).toString("hex")}`);
+  await writeFile2(temporary, content);
+  await rename(temporary, path);
 }
 async function writtenByHarness(taskDir, path, content) {
   if (!content) return false;
   const entries = await readFile6(`${lockBase(taskDir)}.journal.json`, "utf8").then(JSON.parse).catch(() => ({}));
-  return entries[resolve3(path)] === sha256(content);
+  return [entries[resolve3(path)]].flat().includes(sha256(content));
 }
 var CHECKBOX = /^\s*[-*] \[( |x|X)\] +(.+)$/;
 function checklist(body = "") {

@@ -1,12 +1,12 @@
 import {
   main
-} from "./chunk-5T46HHHN.js";
+} from "./chunk-SDJRYJJK.js";
 import {
   buildProjectIndex,
   cacheProjectIndex,
   createIndexCache
-} from "./chunk-JKCCFK2M.js";
-import "./chunk-KM2PQZAX.js";
+} from "./chunk-WCLN325H.js";
+import "./chunk-G6S5MPEX.js";
 import {
   ADAPTERS,
   answerExplainBack,
@@ -18,8 +18,8 @@ import {
   readExplainBack,
   replayRecorded,
   serializeDevtools
-} from "./chunk-BV6UAID4.js";
-import "./chunk-CF3QWGP5.js";
+} from "./chunk-7GBAVF4K.js";
+import "./chunk-UQQYTRC6.js";
 import {
   interval,
   lockHolders,
@@ -28,7 +28,7 @@ import {
   requestStop,
   scorecard,
   verifyLoop
-} from "./chunk-PSBJEHNW.js";
+} from "./chunk-YQGQVZYO.js";
 import {
   RUBRICS,
   autoApproves,
@@ -44,13 +44,13 @@ import {
   sealReport,
   selectSubtask,
   startAgentRun
-} from "./chunk-CPISCDTN.js";
+} from "./chunk-7DKB632V.js";
 import {
   LOOP_ID,
   loopIds,
   loopPaths
 } from "./chunk-CJM6UDEI.js";
-import "./chunk-MV66CFUZ.js";
+import "./chunk-WJQWR7TF.js";
 import {
   AGENT_STAGES,
   RECOMMENDED,
@@ -63,7 +63,7 @@ import {
   runProcess,
   stageDefaults,
   stageOf
-} from "./chunk-7NWRWT3R.js";
+} from "./chunk-BFNFWNXA.js";
 import {
   IGNORED_DIRS,
   STATUSES,
@@ -76,7 +76,7 @@ import {
   sectionBody,
   setStatus,
   taskStage
-} from "./chunk-NBABBXKT.js";
+} from "./chunk-45BDD3Y3.js";
 import {
   EFFORTS,
   PERMISSIONS

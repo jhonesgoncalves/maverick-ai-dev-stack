@@ -29,7 +29,7 @@ import {
   startAgentRun,
   vaultRoot,
   verifyChain
-} from "./chunk-CPISCDTN.js";
+} from "./chunk-7DKB632V.js";
 import {
   LANE_ID,
   LOOP_HUMAN,
@@ -48,7 +48,7 @@ import {
 } from "./chunk-CJM6UDEI.js";
 import {
   buildersOf
-} from "./chunk-MV66CFUZ.js";
+} from "./chunk-WJQWR7TF.js";
 import {
   IntegrityError,
   autonomyFor,
@@ -68,7 +68,7 @@ import {
   runHooks,
   runJudgeGate,
   treeDiff
-} from "./chunk-7NWRWT3R.js";
+} from "./chunk-BFNFWNXA.js";
 import {
   checkboxOnlyChange,
   commandAvailable,
@@ -88,7 +88,7 @@ import {
   setStatus,
   sha256,
   withGraphLock
-} from "./chunk-NBABBXKT.js";
+} from "./chunk-45BDD3Y3.js";
 import {
   EFFORTS
 } from "./chunk-5ZWVM3IA.js";
@@ -1167,7 +1167,7 @@ async function runLoop({ cwd, task, options = {}, emit = () => {
     isolation = mode === "worktree" ? createWorktree({ cwd, task, state: state || {}, settings, info, taskDir, lane, startPoint }) : inPlace({ cwd, task, indexFile: paths.gitIndex, inflight: paths.inflight });
     const workCwd = () => isolation.workCwd;
     const workTaskDir = () => join3(isolation.workCwd, rel(cwd, taskDir));
-    const invoke = async (argv) => (await import("./cli-AA45RIOZ.js")).main(argv, workCwd());
+    const invoke = async (argv) => (await import("./cli-3IOJAB3W.js")).main(argv, workCwd());
     const stack = await detectStack(cwd);
     const gateOf = new Map(oracle.map((gate) => [gate.id, gate]));
     const holdingOut = () => Boolean(active && state.sealed && !state.sealed.disabled && state.sealed.sealId === active.sealed.sealId);

@@ -1,6 +1,6 @@
 import {
   guardAgentRun
-} from "./chunk-CF3QWGP5.js";
+} from "./chunk-UQQYTRC6.js";
 import {
   allBlockingPass,
   checkBudget,
@@ -27,7 +27,7 @@ import {
   tokens,
   verifyLoop,
   wouldExceed
-} from "./chunk-PSBJEHNW.js";
+} from "./chunk-YQGQVZYO.js";
 import {
   DECIDED_APART,
   HEALTH_RULES,
@@ -132,7 +132,7 @@ import {
   writeEvidence,
   writeSealed,
   writeVaultFile
-} from "./chunk-CPISCDTN.js";
+} from "./chunk-7DKB632V.js";
 import {
   LOOP_DEFAULTS,
   gateIssues,
@@ -151,7 +151,7 @@ import {
   languageOf,
   lineIndex,
   listFiles
-} from "./chunk-MV66CFUZ.js";
+} from "./chunk-WJQWR7TF.js";
 import {
   acIds,
   commitTree,
@@ -177,7 +177,7 @@ import {
   treeDiff,
   treeOf,
   withExport
-} from "./chunk-7NWRWT3R.js";
+} from "./chunk-BFNFWNXA.js";
 import {
   ARTIFACTS,
   COMPLEXITY,
@@ -236,7 +236,7 @@ import {
   withGraphLock,
   wordmark,
   writeTaskMeta
-} from "./chunk-NBABBXKT.js";
+} from "./chunk-45BDD3Y3.js";
 import {
   fold,
   heading,
@@ -3818,7 +3818,7 @@ ${flow.gates.map((gate) => `  ${gate.id.padEnd(14)}${gate.type}${gate.run ? `:${
   }
   if (action === "run") {
     const [name, slug] = args, flow = await findFlow(cwd, name), { dir } = await getTask(cwd, slug), config = await loadConfig(cwd);
-    const invoke = async (argv) => (await import("./cli-AA45RIOZ.js")).main(argv, cwd);
+    const invoke = async (argv) => (await import("./cli-3IOJAB3W.js")).main(argv, cwd);
     const agentRuns = [];
     const autoApprove2 = Boolean(options.autoApprove);
     const reportDir = options.agent && (config.loop?.feedback || "criteria") !== "detailed" ? homePath(cwd, "reports", slug, "flows") : void 0;
@@ -3889,7 +3889,7 @@ The agent stopped: ${status4}. ${agent.result.summary}`);
   if (action === "approve") {
     const [name, slug, gateId] = args, flow = await findFlow(cwd, name), { dir } = await getTask(cwd, slug);
     if (options.reject && (!options.reason || options.reason === true)) throw new Error('explain the rejection with --reason "..."');
-    const invoke = async (argv) => (await import("./cli-AA45RIOZ.js")).main(argv, cwd);
+    const invoke = async (argv) => (await import("./cli-3IOJAB3W.js")).main(argv, cwd);
     const { approval, run: run3, next } = await recordApproval({ cwd, task: slug, taskDir: dir, invoke }, flow, gateId, { decision: options.reject ? "reject" : "approve", by: typeof options.by === "string" ? options.by : process.env.USER || "human", ...typeof options.reason === "string" && { reason: options.reason } });
     if (options.json) return output(JSON.stringify({ ...approval, outcome: run3?.outcome || null }));
     return output(`${brand()} / FLOW APPROVAL
@@ -4446,7 +4446,7 @@ async function auditCommand(cwd, options = {}) {
   if (options.failOn && findings.some((item) => rank[item.severity] <= (rank[options.failOn] ?? -1))) process.exitCode = 1;
 }
 async function mcpCommand(cwd) {
-  const { serveMcp } = await import("./server-K5FB6DD6.js");
+  const { serveMcp } = await import("./server-TBAFQSHO.js");
   process.stderr.write(`maverick mcp: serving read-only project intelligence for ${cwd} over stdio
 `);
   await serveMcp({ cwd });
@@ -4813,7 +4813,7 @@ async function runWorkGraph({ cwd, task, options = {}, emit = () => {
   let previous = null;
   const measure = async () => {
     const copy = await seedWorktree(cwd, integration, taskDir);
-    const invoke = async (argv) => (await import("./cli-AA45RIOZ.js")).main(argv, integration);
+    const invoke = async (argv) => (await import("./cli-3IOJAB3W.js")).main(argv, integration);
     const context = { cwd: integration, task, taskDir: copy, invoke, flow: flow.name, against: base.commit, timeoutMs: (config.loop?.gateTimeoutMinutes || 20) * 6e4 };
     const results = [];
     for (const gate of oracle) results.push(await evaluateGate(context, gate, {}, results));
@@ -5635,7 +5635,7 @@ ${fixes.map((fix) => `- ${fix}`).join("\n") || "- No fixes needed."}`);
 No telemetry is collected by Maverick.`);
 }
 async function lens(cwd, options = {}) {
-  const { startLens } = await import("./server-IX7WOFEC.js");
+  const { startLens } = await import("./server-HLZDKTGM.js");
   const port = Number(options.port || 4173), host = options.host || "127.0.0.1";
   const server = await startLens({ cwd, host, port, watch: !options.noWatch });
   const address = `http://${host}:${port}`;
@@ -6064,7 +6064,7 @@ async function editable(taskDir) {
 }
 async function reviewSeal({ cwd, task, taskDir, config, signal }) {
   const sealed = await editable(taskDir), opened = await openSeal(cwd, task, sealed, config);
-  const { buildersOf } = await import("./author-ZKHH3GIH.js");
+  const { buildersOf } = await import("./author-B5LXGV5E.js");
   const makers = [...buildersOf(config), ...sealed.sealer.provider ? [sealed.sealer] : []];
   const selected = selectJudge({ config, cwd, makers, gate: { provider: config.sealed?.review?.provider }, stage: "seal" });
   if (selected.reason) throw new Error(`independent suite review unavailable: ${selected.reason}`);

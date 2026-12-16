@@ -1,5 +1,6 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { parseFrontmatter, renderFrontmatter, sha256 } from '../capabilities/model.js';
 import { maverickHome } from '../core/home.js';
@@ -38,21 +39,31 @@ export const withGraphLock = (taskDir, fn) => withFileLock(`${lockBase(taskDir)}
 /**
  * The harness's own writes to a task's subtask files, by content hash: a loop's guard accepts a
  * change another lane's harness made (a status, a ticked box it harvested) and still restores one
- * an agent made. Only the latest write of each file counts. Written under the graph lock.
+ * an agent made. Only the latest write of each file counts. Written under the graph lock, but
+ * read without it: every file is replaced whole, and while one is being replaced the journal
+ * holds both its previous and its next hash, so a reader never sees a write it does not know.
  */
 export async function harnessWrite(taskDir, path, content) {
-  await writeFile(path, content);
   const journal = `${lockBase(taskDir)}.journal.json`, entries = await readFile(journal, 'utf8').then(JSON.parse).catch(() => ({}));
-  entries[resolve(path)] = sha256(content);
+  const key = resolve(path), next = sha256(content), record = value => { entries[key] = value; return replaceFile(journal, JSON.stringify(entries), dirname(journal)); };
   await mkdir(dirname(journal), { recursive: true });
-  await writeFile(journal, JSON.stringify(entries));
+  await record([entries[key], next].flat().filter(Boolean));
+  // The temporary file waits in the task folder, where syncs to a lane's worktree skip it by name.
+  await replaceFile(path, content, taskDir);
+  await record(next);
+}
+
+async function replaceFile(path, content, dir) {
+  const temporary = join(dir, `.${basename(path)}.${process.pid}.${randomBytes(4).toString('hex')}`);
+  await writeFile(temporary, content);
+  await rename(temporary, path);
 }
 
 /** Whether `content` of `path` is the harness's latest write of it. */
 export async function writtenByHarness(taskDir, path, content) {
   if (!content) return false;
   const entries = await readFile(`${lockBase(taskDir)}.journal.json`, 'utf8').then(JSON.parse).catch(() => ({}));
-  return entries[resolve(path)] === sha256(content);
+  return [entries[resolve(path)]].flat().includes(sha256(content));
 }
 export const CHECKBOX = /^\s*[-*] \[( |x|X)\] +(.+)$/;
 

@@ -12,7 +12,7 @@ const { BUILD, SUBTASK, loopProject, run, sh } = await import('./loop-fixtures.j
 const { main } = await import('../src/cli.js');
 const { captureOutput, output } = await import('../src/core/util.js');
 const { withFileLock } = await import('../src/core/lock.js');
-const { loadGraph, setStatus } = await import('../src/subtasks/graph.js');
+const { loadGraph, setStatus, writtenByHarness } = await import('../src/subtasks/graph.js');
 const { interruptible, onInterrupt } = await import('../src/loop/signals.js');
 
 test('captured output belongs to its own invocation, even when two run at once', async () => {
@@ -41,6 +41,23 @@ test('concurrent status changes to one task lose no update', async () => {
   const graph = await loadGraph(dir);
   assert.deepEqual(graph.items.map(item => item.status), ['blocked', 'blocked', 'blocked', 'blocked']);
   assert.equal((await readFile(join(dir, 'subtasks/_tasks.md'), 'utf8')).match(/— blocked/g).length, 4);
+});
+
+test('a reader without the lock never sees a half-written subtask or a write it cannot attribute', async () => {
+  const { cwd } = await loopProject({ subtasks: [['A', 'src/a.txt']] });
+  const dir = join(cwd, '.maverick/tasks/demo'), file = join(dir, 'subtasks/task_01.md');
+  await setStatus(dir, 'demo', '01', 'blocked');
+  let writing = true;
+  const writer = (async () => { for (let n = 0; n < 60; n++) await setStatus(dir, 'demo', '01', n % 2 ? 'blocked' : 'pending'); writing = false; })();
+  const readers = Array.from({ length: 4 }, async () => {
+    while (writing) {
+      assert.deepEqual((await loadGraph(dir)).problems, []);
+      // The hash is looked up after the read: skip the check when the file moved on in between.
+      const content = await readFile(file, 'utf8'), known = await writtenByHarness(dir, file, content);
+      if (!known) assert.notEqual(await readFile(file, 'utf8'), content, 'the harness wrote this content');
+    }
+  });
+  await Promise.all([writer, ...readers]);
 });
 
 test('one Ctrl-C handler stops every loop in the process', () => {

@@ -26,7 +26,7 @@ import {
   listFiles,
   posix,
   sealerPrompt
-} from "./chunk-MV66CFUZ.js";
+} from "./chunk-WJQWR7TF.js";
 import {
   AGENT_STAGES,
   STAGE_IDS,
@@ -54,7 +54,7 @@ import {
   stageOf,
   treeOf,
   withExport
-} from "./chunk-7NWRWT3R.js";
+} from "./chunk-BFNFWNXA.js";
 import {
   CHECK_KINDS,
   IGNORED_DIRS,
@@ -91,7 +91,7 @@ import {
   taskMeta,
   taskPath,
   writtenByHarness
-} from "./chunk-NBABBXKT.js";
+} from "./chunk-45BDD3Y3.js";
 import {
   EFFORTS,
   PERMISSIONS
@@ -2333,7 +2333,7 @@ async function readHumanSuite(source) {
   return bundle;
 }
 var runningLoop = async (taskDir) => {
-  const { lockHolder } = await import("./engine-YGNYJLFJ.js");
+  const { lockHolder } = await import("./engine-5KVQKJZI.js");
   return lockHolder(taskDir);
 };
 var resultMac = (key, tests) => createHmac("sha256", key).update(canonical(tests)).digest("hex");
@@ -2343,7 +2343,7 @@ async function sealBase(cwd, taskDir, options) {
     if (!commit) throw new Error(`unknown revision: ${options.base}`);
     return { tree: await treeOf(cwd, commit), from: options.base };
   }
-  const { newestTaskLoop } = await import("./model-JLFNHDCK.js"), { readState: readState2 } = await import("./engine-YGNYJLFJ.js"), id3 = await newestTaskLoop(taskDir);
+  const { newestTaskLoop } = await import("./model-JLFNHDCK.js"), { readState: readState2 } = await import("./engine-5KVQKJZI.js"), id3 = await newestTaskLoop(taskDir);
   const state = id3 ? await readState2(taskDir, id3).catch(() => null) : null;
   if (state?.baseTree) return { tree: state.baseTree, from: `the start of loop ${id3}` };
   return { tree: await snapshot(cwd), from: "the working tree" };
@@ -2381,7 +2381,7 @@ async function withSealLock(dir, fn) {
 async function planSeal({ cwd, task, taskDir, config, stack, options = {} }) {
   const settings = { ...sealedSettings(config), ...typeof options.surface === "string" && { surface: options.surface } };
   const criteria = await taskCriteria(taskDir), runners = await testRunners(cwd, config, stack), builders = buildersOf(config);
-  const { selectJudge: selectJudge2 } = await import("./judge-L67TIQDC.js");
+  const { selectJudge: selectJudge2 } = await import("./judge-QNMOFY2I.js");
   const selected = options.fromFile ? null : selectJudge2({ config, cwd, makers: builders, gate: { provider: settings.sealer.provider, model: settings.sealer.model, effort: settings.sealer.effort }, stage: "seal" });
   return { task, surface: settings.surface, criteria, runners: runners.map((item) => ({ name: item.name, match: item.match, source: item.source })), builders: familiesOf(builders, config), sealer: selected ? selected.reason ? { problem: selected.reason } : { provider: selected.plan.provider.id, model: selected.plan.model || null, family: selected.family } : { human: true }, prompt: options.fromFile ? null : await sealerPrompt({ cwd, taskDir, task, criteria, surface: settings.surface, runners }) };
 }
@@ -4237,7 +4237,7 @@ async function runSealedGate(context, gate2, prior = [], state = {}) {
   if (readiness.state === "missing") return { ...base2, status: "pending", issues: [`no sealed suite: a sealer writes one with maverick seal ${context.task}`] };
   if (["committed", "discarded"].includes(readiness.state)) return { ...base2, status: "skipped", issues: [], summary: readiness.state === "committed" ? "the sealed tests were committed: they run with the visible checks now" : "the sealed tests were discarded at review" };
   if (readiness.state !== "ready") return { ...base2, status: "pending", issues: [readiness.detail] };
-  const { lockHolder } = await import("./engine-YGNYJLFJ.js");
+  const { lockHolder } = await import("./engine-5KVQKJZI.js");
   if (await lockHolder(context.taskDir)) return { ...base2, status: "pending", issues: ["a loop is running for this task; its sealed tests run inside it"] };
   const scratch = await mkdtemp3(join16(tmpdir3(), "maverick-sealed-index-"));
   let tree;
@@ -4500,7 +4500,7 @@ async function recordApproval(context, flow, gateId, { decision = "approve", by 
   return { approval, run: run2, next: run2 ? NEXT_STEP[run2.outcome] : null };
 }
 async function runFlow(context, flow, { reset = false, autoApprove = false, agent } = {}) {
-  if (flow.apiVersion === "maverick.flow/v2") return (await import("./graph-run-YZU5SWAB.js")).runFlowGraph(context, flow, { reset });
+  if (flow.apiVersion === "maverick.flow/v2") return (await import("./graph-run-LNWKF4BN.js")).runFlowGraph(context, flow, { reset });
   let state = await readState(context.taskDir, flow.name);
   const notes = [], ctx = { ...context, flow: flow.name };
   if (state.integrity && state.integrity !== flow.integrity) {
