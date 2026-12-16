@@ -4,6 +4,13 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 
 ## [Unreleased]
 
+### Fixed: Lens memory and CPU use
+- Lens no longer piles up index rebuilds. Each file change used to start a full rebuild even while others were running, so an agent or a build writing nonstop in a large repository could grow the process to gigabytes. Now one build runs at a time, changes made meanwhile share one follow-up, and builds pause for four times as long as the last one took (30 seconds at most).
+- With no Lens page open, file changes only mark the index stale; it is rebuilt on the next visit. Background tabs catch up when they are shown again.
+- A rebuild reads only the files that changed and no longer keeps the source of the whole project in memory. The index and the Codebase report are serialized once per build instead of once per request.
+- The file watcher ignores the folders the analysis skips (`dist`, `build`, `coverage`, `.next`, `vendor`…) and worktrees inside dot folders (`.claude/worktrees`), whose documents no longer appear in the Library.
+- Documents larger than 256 KB are cut in the Library, and the index carries at most 24 MB of document text.
+
 ## [1.11.0] - 2026-10-13
 
 ### Added: the work graph, parallel lanes guided by the code

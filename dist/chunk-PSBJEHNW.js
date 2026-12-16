@@ -29,7 +29,7 @@ import {
   startAgentRun,
   vaultRoot,
   verifyChain
-} from "./chunk-MYBR3ZVS.js";
+} from "./chunk-CPISCDTN.js";
 import {
   LANE_ID,
   LOOP_HUMAN,
@@ -1167,7 +1167,7 @@ async function runLoop({ cwd, task, options = {}, emit = () => {
     isolation = mode === "worktree" ? createWorktree({ cwd, task, state: state || {}, settings, info, taskDir, lane, startPoint }) : inPlace({ cwd, task, indexFile: paths.gitIndex, inflight: paths.inflight });
     const workCwd = () => isolation.workCwd;
     const workTaskDir = () => join3(isolation.workCwd, rel(cwd, taskDir));
-    const invoke = async (argv) => (await import("./cli-XW37RVEX.js")).main(argv, workCwd());
+    const invoke = async (argv) => (await import("./cli-AA45RIOZ.js")).main(argv, workCwd());
     const stack = await detectStack(cwd);
     const gateOf = new Map(oracle.map((gate) => [gate.id, gate]));
     const holdingOut = () => Boolean(active && state.sealed && !state.sealed.disabled && state.sealed.sealId === active.sealed.sealId);

@@ -797,12 +797,15 @@
   function connect() {
     if (sse || !window.EventSource) return;
     sse = new window.EventSource('/api/events');
-    sse.addEventListener('changed', () => {
+    let missed = false;
+    const onChanged = () => {
+      if (document.hidden) { missed = true; return; } // a background tab catches up when it is shown again
       if (!root || !document.body.contains(root)) { S.r = null; return; }
       const scroll = root.querySelector('.dt-body')?.scrollTop || 0;
       fetch('/api/devtools').then(res => res.json()).then(report => { if (!report.files) return; S.r = report; S.x = indexReport(report); S.updated = Date.now(); const keep = { ...S.map }; paintShell(); Object.assign(S.map, keep); root.querySelector('.dt-body')?.scrollTo?.(0, scroll); toast('Analysis updated from your latest changes'); }).catch(() => {});
-      fetch('/api/project').then(res => res.json()).then(data => { d = data; }).catch(() => {});
-    });
+    };
+    sse.addEventListener('changed', onChanged);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && missed) { missed = false; onChanged(); } });
   }
   window.mountDevtools = () => {
     const host = document.getElementById('devtools-root'); if (!host) return;

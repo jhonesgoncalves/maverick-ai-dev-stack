@@ -1,11 +1,12 @@
 import {
   main
-} from "./chunk-ZTZU47DN.js";
+} from "./chunk-5T46HHHN.js";
 import {
   buildProjectIndex,
-  cacheProjectIndex
-} from "./chunk-L3BIIUDZ.js";
-import "./chunk-XFU6F3IL.js";
+  cacheProjectIndex,
+  createIndexCache
+} from "./chunk-JKCCFK2M.js";
+import "./chunk-KM2PQZAX.js";
 import {
   ADAPTERS,
   answerExplainBack,
@@ -17,8 +18,8 @@ import {
   readExplainBack,
   replayRecorded,
   serializeDevtools
-} from "./chunk-P3HZXI5Z.js";
-import "./chunk-5QOS2D55.js";
+} from "./chunk-BV6UAID4.js";
+import "./chunk-CF3QWGP5.js";
 import {
   interval,
   lockHolders,
@@ -27,7 +28,7 @@ import {
   requestStop,
   scorecard,
   verifyLoop
-} from "./chunk-ONE7H2FR.js";
+} from "./chunk-PSBJEHNW.js";
 import {
   RUBRICS,
   autoApproves,
@@ -43,7 +44,7 @@ import {
   sealReport,
   selectSubtask,
   startAgentRun
-} from "./chunk-MYBR3ZVS.js";
+} from "./chunk-CPISCDTN.js";
 import {
   LOOP_ID,
   loopIds,
@@ -64,6 +65,7 @@ import {
   stageOf
 } from "./chunk-7NWRWT3R.js";
 import {
+  IGNORED_DIRS,
   STATUSES,
   captureOutput,
   commandAvailable,
@@ -681,17 +683,28 @@ async function requestBody(req) {
 }
 function json2(res, status, body) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-  res.end(JSON.stringify(body));
+  res.end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 var hostOf = (value) => String(value || "").replace(/:\d+$/, "").toLowerCase();
+var unwatched = (name) => {
+  const parts = String(name).split(/[\\/]/);
+  return parts.some((part, at) => (part === ".maverick" ? parts[at + 1] === "cache" : IGNORED_DIRS.has(part)) || part === "worktrees" && at > 0 && parts[at - 1].startsWith("."));
+};
+var SETTLE_MS = 300;
+var MAX_PAUSE_MS = 3e4;
 async function startLens({ cwd, host = "127.0.0.1", port = 4173, watch = true } = {}) {
   if (!LOOPBACK.has(host)) throw new Error("Lens host must be loopback-only");
   if (!Number.isInteger(Number(port)) || Number(port) < 1 || Number(port) > 65535) throw new Error("Lens port must be between 1 and 65535");
   const token = randomBytes(24).toString("hex");
-  let index = await buildProjectIndex(cwd);
-  await cacheProjectIndex(cwd, index);
-  let timer;
-  let devtools = null, building = null, version = 0;
+  const cache2 = createIndexCache();
+  let body = null, timer = null;
+  const buildIndex = async () => {
+    const index = await buildProjectIndex(cwd, { cache: cache2 }), next = Buffer.from(JSON.stringify(index));
+    await cacheProjectIndex(cwd, index, next);
+    body = next;
+  };
+  await buildIndex();
+  let devtools = null, building = null, version = 0, generation = 0;
   const clients = /* @__PURE__ */ new Set();
   const broadcast = (event, data = {}) => {
     for (const client of clients) client.write(`event: ${event}
@@ -701,22 +714,61 @@ data: ${JSON.stringify({ version, ...data })}
   };
   const analysis = () => {
     if (devtools) return Promise.resolve(devtools);
-    if (!building) building = buildDevtools(cwd).then((report) => {
-      devtools = report;
-      building = null;
-      return report;
-    }, (error) => {
-      building = null;
-      throw error;
-    });
+    if (!building) {
+      const started = generation;
+      building = buildDevtools(cwd).then((report) => {
+        const result = { report, body: Buffer.from(JSON.stringify(serializeDevtools(report))) };
+        building = null;
+        if (started === generation) devtools = result;
+        return result;
+      }, (error) => {
+        building = null;
+        throw error;
+      });
+    }
     return building;
   };
-  const refresh = async () => {
-    index = await buildProjectIndex(cwd);
-    await cacheProjectIndex(cwd, index);
+  const discardAnalysis = () => {
     devtools = null;
+    generation++;
+  };
+  let running = null, queued = null, stale = false, pauseUntil = 0;
+  const rebuild = async () => {
+    const started = Date.now();
+    stale = false;
+    try {
+      await buildIndex();
+    } catch (error) {
+      stale = true;
+      throw error;
+    } finally {
+      const spent = Date.now() - started;
+      pauseUntil = Date.now() + Math.min(spent * 4, MAX_PAUSE_MS);
+    }
+    discardAnalysis();
     version++;
     broadcast("changed");
+  };
+  const refresh = () => {
+    if (!running) return running = rebuild().finally(() => {
+      running = null;
+    });
+    return queued ??= running.catch(() => {
+    }).then(() => {
+      queued = null;
+      return refresh();
+    });
+  };
+  const onProjectChange = () => {
+    timer ??= setTimeout2(() => {
+      timer = null;
+      if (clients.size) refresh().catch(() => {
+      });
+      else {
+        stale = true;
+        discardAnalysis();
+      }
+    }, Math.max(SETTLE_MS, pauseUntil - Date.now()));
   };
   const agents = createAgentHub({ cwd, main, broadcast, onFinish: () => refresh().catch(() => {
   }) });
@@ -730,7 +782,10 @@ data: ${JSON.stringify({ version, ...data })}
     }
     if (req.method === "POST" && (req.headers["x-lens-token"] !== token || req.headers.origin && !LOOPBACK.has(hostOf(new URL(req.headers.origin).host)))) return json2(res, 403, { error: "Missing or invalid Lens token." });
     try {
-      if (url.pathname === "/api/project") return json2(res, 200, index);
+      if (url.pathname === "/api/project") {
+        if (stale) await refresh();
+        return json2(res, 200, body);
+      }
       if (url.pathname === "/api/task-flow") {
         const task = String(url.searchParams.get("task") || "");
         if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(task)) return json2(res, 400, { error: "A valid task id is required." });
@@ -741,18 +796,18 @@ data: ${JSON.stringify({ version, ...data })}
       }
       if (url.pathname === "/api/task") return json2(res, 200, await taskDetail(cwd, url.searchParams.get("task")));
       if (url.pathname === "/api/explain/answer" && req.method === "POST") {
-        const body = await requestBody(req);
-        requireSlug(body.task);
-        const state = await answerExplainBack(cwd, body.task, String(body.id || ""), String(body.text || ""), typeof body.by === "string" && body.by.trim() ? body.by.trim() : void 0);
+        const body2 = await requestBody(req);
+        requireSlug(body2.task);
+        const state = await answerExplainBack(cwd, body2.task, String(body2.id || ""), String(body2.text || ""), typeof body2.by === "string" && body2.by.trim() ? body2.by.trim() : void 0);
         await refresh();
         return json2(res, 200, state);
       }
       if (url.pathname === "/api/artifact") return json2(res, 200, await taskArtifact(cwd, url.searchParams.get("task"), url.searchParams.get("file")));
       if (url.pathname === "/api/runs") return json2(res, 200, { runs: await allRuns(cwd) });
       if (url.pathname === "/api/action" && req.method === "POST") {
-        const body = await requestBody(req);
-        requireSlug(body.task);
-        const result = await runAction(cwd, main, body);
+        const body2 = await requestBody(req);
+        requireSlug(body2.task);
+        const result = await runAction(cwd, main, body2);
         await refresh();
         return json2(res, 200, result);
       }
@@ -782,8 +837,8 @@ data: ${JSON.stringify({ version, ...data })}
       if (url.pathname === "/api/loop/replay" && req.method === "GET") return json2(res, 200, await loops.replay(url.searchParams.get("task"), url.searchParams.get("id"), url.searchParams.getAll("set")));
       if (url.pathname === "/api/loop/ledger" && req.method === "GET") return json2(res, 200, await loops.ledger(url.searchParams.get("task"), url.searchParams.get("id")));
       if (url.pathname === "/api/loops/stop" && req.method === "POST") {
-        const body = await requestBody(req);
-        return json2(res, 202, await loops.stop(body.task, body.id, body.reason));
+        const body2 = await requestBody(req);
+        return json2(res, 202, await loops.stop(body2.task, body2.id, body2.reason));
       }
       if (url.pathname === "/api/capabilities" && req.method === "GET") return json2(res, 200, await capabilities(main, cwd));
       if (url.pathname === "/api/capability") return json2(res, 200, await capability(main, cwd, url.searchParams.get("ref")));
@@ -801,11 +856,11 @@ data: ${JSON.stringify({ version, ...data })}
         return json2(res, 200, result);
       }
       if (url.pathname === "/api/devtools") {
-        if (url.searchParams.has("refresh")) devtools = null;
-        return json2(res, 200, serializeDevtools(await analysis()));
+        if (url.searchParams.has("refresh")) discardAnalysis();
+        return json2(res, 200, (await analysis()).body);
       }
       if (url.pathname === "/api/source") {
-        const report = await analysis(), file = url.searchParams.get("file") || "";
+        const { report } = await analysis(), file = url.searchParams.get("file") || "";
         const known = report.fileIndex.has(file) || report.routes.items.some((route) => route.file === file) || report.integrations.manifests.includes(file);
         if (!known) return json2(res, 404, { error: "Unknown file." });
         const text2 = await readFile4(join5(report.root, file), "utf8").catch(() => null);
@@ -821,6 +876,8 @@ data: ${JSON.stringify({ version })}
 `);
         clients.add(res);
         req.once("close", () => clients.delete(res));
+        if (stale) refresh().catch(() => {
+        });
         return void 0;
       }
       if (url.pathname === "/api/refresh" && req.method === "POST") {
@@ -829,9 +886,9 @@ data: ${JSON.stringify({ version })}
         return res.end();
       }
       if (url.pathname === "/api/improvements" && req.method === "POST") {
-        const body = await requestBody(req), slug = String(body.slug || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 81);
+        const body2 = await requestBody(req), slug = String(body2.slug || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 81);
         if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(slug)) return json2(res, 400, { error: "A valid improvement title is required." });
-        const idea = [body.title, body.detail].filter((value) => typeof value === "string" && value.trim()).join(". ") || slug, workflow = ["strict", "spec-driven"].includes(body.preset) ? body.preset : "standard";
+        const idea = [body2.title, body2.detail].filter((value) => typeof value === "string" && value.trim()).join(". ") || slug, workflow = ["strict", "spec-driven"].includes(body2.preset) ? body2.preset : "standard";
         try {
           await exclusive(() => main(["new", idea, "--slug", slug, "--no-launch", ...workflow === "standard" ? [] : ["--workflow", workflow]], cwd));
           await refresh();
@@ -841,11 +898,11 @@ data: ${JSON.stringify({ version })}
         }
       }
       if (url.pathname === "/api/task-flow/run" && req.method === "POST") {
-        const body = await requestBody(req), task = String(body.task || ""), name = String(body.flow || "ship");
+        const body2 = await requestBody(req), task = String(body2.task || ""), name = String(body2.flow || "ship");
         if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(task)) return json2(res, 400, { error: "A valid task id is required." });
         const [flow, item] = await Promise.all([findFlow(cwd, name), getTask(cwd, task)]);
         const invoke = async (argv) => main(argv, cwd);
-        const result = await exclusive(() => runFlow({ cwd, task, taskDir: item.dir, invoke }, flow, { reset: Boolean(body.reset), autoApprove: body.autoApprove === true }));
+        const result = await exclusive(() => runFlow({ cwd, task, taskDir: item.dir, invoke }, flow, { reset: Boolean(body2.reset), autoApprove: body2.autoApprove === true }));
         await refresh();
         return json2(res, 200, { flow: flow.name, task, run: result.run, next: result.next, notes: result.notes });
       }
@@ -855,22 +912,22 @@ data: ${JSON.stringify({ version })}
         return json2(res, 200, result);
       }
       if (url.pathname === "/api/task-flow/approval" && req.method === "POST") {
-        const body = await requestBody(req), task = String(body.task || ""), name = String(body.flow || "ship"), gateId = String(body.gate || ""), decision = body.decision === "reject" ? "reject" : "approve";
+        const body2 = await requestBody(req), task = String(body2.task || ""), name = String(body2.flow || "ship"), gateId = String(body2.gate || ""), decision = body2.decision === "reject" ? "reject" : "approve";
         if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(task)) return json2(res, 400, { error: "A valid task id is required." });
-        if (decision === "reject" && (typeof body.reason !== "string" || !body.reason.trim())) return json2(res, 400, { error: "A rejection needs a reason." });
+        if (decision === "reject" && (typeof body2.reason !== "string" || !body2.reason.trim())) return json2(res, 400, { error: "A rejection needs a reason." });
         const [flow, item] = await Promise.all([findFlow(cwd, name), getTask(cwd, task)]);
         if (!flow.gates.some((candidate) => candidate.id === gateId && ["approval", "judge"].includes(candidate.type))) return json2(res, 404, { error: "Approval gate not found." });
-        const by = typeof body.by === "string" && body.by.trim().slice(0, 80) || "human", reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim().slice(0, 500) : void 0;
+        const by = typeof body2.by === "string" && body2.by.trim().slice(0, 80) || "human", reason = typeof body2.reason === "string" && body2.reason.trim() ? body2.reason.trim().slice(0, 500) : void 0;
         const invoke = async (argv) => main(argv, cwd);
         const { approval, run, next } = await exclusive(() => recordApproval({ cwd, task, taskDir: item.dir, invoke }, flow, gateId, { decision, by, reason }));
         await refresh();
         return json2(res, 200, { approval, outcome: run?.outcome || null, next });
       }
       if (req.method === "GET" && ASSET.test(url.pathname)) {
-        const body = await readFile4(new URL(`.${url.pathname}`, ui)).catch(() => null);
-        if (body !== null) {
+        const body2 = await readFile4(new URL(`.${url.pathname}`, ui)).catch(() => null);
+        if (body2 !== null) {
           res.writeHead(200, { "content-type": TYPES[url.pathname.slice(url.pathname.lastIndexOf("."))], "cache-control": "no-store" });
-          return res.end(body);
+          return res.end(body2);
         }
       }
       if (url.pathname === "/") {
@@ -887,16 +944,15 @@ data: ${JSON.stringify({ version })}
   if (watch) {
     const { watch: fsWatch } = await import("fs");
     const watcher = fsWatch(cwd, { recursive: true }, (_event, name) => {
-      if (name && /(^|[\\/])(\.git|node_modules|\.maverick[\\/]cache)([\\/]|$)/.test(String(name))) return;
+      if (name && unwatched(name)) return;
       if (name && /[\\/]loops[\\/]/.test(String(name))) {
         loops.onFileChange(name);
         return;
       }
-      clearTimeout2(timer);
-      timer = setTimeout2(() => refresh().catch(() => {
-      }), 300);
+      onProjectChange();
     });
     server.once("close", () => {
+      clearTimeout2(timer);
       watcher.close();
       for (const client of clients) client.end();
     });

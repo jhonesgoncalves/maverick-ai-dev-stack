@@ -73,7 +73,8 @@ Lens keeps one Server-Sent Events connection open to `/api/events`. The live dot
 
 - When files in the repository change, the server rebuilds the index after a 300 ms pause and sends `changed`. The current view reloads in place and keeps its scroll position; it does not reload while a dialog or output panel is open.
 - While an agent runs, every event it emits arrives as `agent`, and `agent-end` when it finishes. The run view paints events as they come, and the task refreshes when the run ends.
-- Changes inside `.git`, `node_modules` and `.maverick/cache` are ignored, so Lens never refreshes because of its own cache.
+- Changes inside `.git`, `.maverick/cache`, the folders the analysis skips (`node_modules`, `dist`, `build`, `coverage`, `.next`…) and worktrees in dot folders (`.claude/worktrees`) are ignored.
+- One rebuild runs at a time. While files keep changing, Lens waits four times the length of the last rebuild (30 seconds at most) before the next one, so in a large repository the page can be a few seconds behind. With no page open nothing is rebuilt until you come back, and a background tab updates when you return to it.
 
 Start Lens with `--no-watch` to turn the file watcher off; the index is then rebuilt only after actions taken in Lens or when you choose **Refresh the project index** in the palette.
 

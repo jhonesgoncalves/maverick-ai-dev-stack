@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { URL } from 'node:url';
 import { clearTimeout, setTimeout } from 'node:timers';
-import { buildProjectIndex, cacheProjectIndex } from '../core/lens-index.js';
+import { IGNORED_DIRS } from '../core/util.js';
+import { buildProjectIndex, cacheProjectIndex, createIndexCache } from '../core/lens-index.js';
 import { buildDevtools, serializeDevtools } from '../intel/devtools.js';
 import { findFlow } from '../flows/model.js';
 import { readState, recordApproval, runFlow } from '../flows/engine.js';
@@ -25,8 +26,17 @@ const ASSET = /^\/(?:[a-z0-9-]+\/)?[a-z0-9-]+\.(?:js|css|svg)$/;
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 async function requestBody(req) { const chunks = []; for await (const chunk of req) chunks.push(chunk); try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return {}; } }
-function json(res, status, body) { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); }
+// A body already serialized is passed as a Buffer and sent as it is.
+function json(res, status, body) { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(Buffer.isBuffer(body) ? body : JSON.stringify(body)); }
 const hostOf = value => String(value || '').replace(/:\d+$/, '').toLowerCase();
+
+// Folders the analysis skips cannot change the index, nor can other checkouts kept under a dot
+// folder (.claude/worktrees): builds and agents write there all the time. The rest of .maverick counts.
+const unwatched = name => {
+  const parts = String(name).split(/[\\/]/);
+  return parts.some((part, at) => (part === '.maverick' ? parts[at + 1] === 'cache' : IGNORED_DIRS.has(part)) || (part === 'worktrees' && at > 0 && parts[at - 1].startsWith('.')));
+};
+const SETTLE_MS = 300, MAX_PAUSE_MS = 30000;
 
 export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = true } = {}) {
   if (!LOOPBACK.has(host)) throw new Error('Lens host must be loopback-only');
@@ -34,16 +44,44 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
   // Every state-changing request must carry this per-process token, which only the page
   // served by this process knows. Host checks stop DNS-rebinding pages from reading data.
   const token = randomBytes(24).toString('hex');
-  let index = await buildProjectIndex(cwd); await cacheProjectIndex(cwd, index); let timer;
-  let devtools = null, building = null, version = 0;
+  // The index is kept only as the JSON the page receives, serialized once per build.
+  const cache = createIndexCache(); let body = null, timer = null;
+  const buildIndex = async () => { const index = await buildProjectIndex(cwd, { cache }), next = Buffer.from(JSON.stringify(index)); await cacheProjectIndex(cwd, index, next); body = next; };
+  await buildIndex();
+  let devtools = null, building = null, version = 0, generation = 0;
   const clients = new Set();
   const broadcast = (event, data = {}) => { for (const client of clients) client.write(`event: ${event}\ndata: ${JSON.stringify({ version, ...data })}\n\n`); };
   const analysis = () => {
     if (devtools) return Promise.resolve(devtools);
-    if (!building) building = buildDevtools(cwd).then(report => { devtools = report; building = null; return report; }, error => { building = null; throw error; });
+    if (!building) {
+      const started = generation;
+      building = buildDevtools(cwd).then(report => { const result = { report, body: Buffer.from(JSON.stringify(serializeDevtools(report))) }; building = null; if (started === generation) devtools = result; return result; }, error => { building = null; throw error; });
+    }
     return building;
   };
-  const refresh = async () => { index = await buildProjectIndex(cwd); await cacheProjectIndex(cwd, index); devtools = null; version++; broadcast('changed'); };
+  const discardAnalysis = () => { devtools = null; generation++; };
+  // One build at a time. A refresh asked for while one runs shares a single follow-up build, which
+  // starts after it and so sees the caller's change; a burst of changes can never pile builds up.
+  let running = null, queued = null, stale = false, pauseUntil = 0;
+  const rebuild = async () => {
+    const started = Date.now(); stale = false;
+    try { await buildIndex(); } catch (error) { stale = true; throw error; }
+    finally { const spent = Date.now() - started; pauseUntil = Date.now() + Math.min(spent * 4, MAX_PAUSE_MS); }
+    discardAnalysis(); version++; broadcast('changed');
+  };
+  const refresh = () => {
+    if (!running) return (running = rebuild().finally(() => { running = null; }));
+    return (queued ??= running.catch(() => {}).then(() => { queued = null; return refresh(); }));
+  };
+  // File changes wait for writes to settle and for a pause of four times the last build, so an agent
+  // or a build writing nonstop costs at most about a fifth of one core. With no page open nothing is built:
+  // the index is marked stale and rebuilt when someone asks for it.
+  const onProjectChange = () => {
+    timer ??= setTimeout(() => {
+      timer = null;
+      if (clients.size) refresh().catch(() => {}); else { stale = true; discardAnalysis(); }
+    }, Math.max(SETTLE_MS, pauseUntil - Date.now()));
+  };
   const agents = createAgentHub({ cwd, main, broadcast, onFinish: () => refresh().catch(() => {}) });
   const loops = createLoopHub({ cwd, broadcast, onEnd: () => refresh().catch(() => {}) });
   const server = createServer(async (req, res) => {
@@ -51,7 +89,7 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
     if (!LOOPBACK.has(hostOf(req.headers.host))) { res.writeHead(421); return res.end('Misdirected request'); }
     if (req.method === 'POST' && (req.headers['x-lens-token'] !== token || (req.headers.origin && !LOOPBACK.has(hostOf(new URL(req.headers.origin).host))))) return json(res, 403, { error: 'Missing or invalid Lens token.' });
     try {
-      if (url.pathname === '/api/project') return json(res, 200, index);
+      if (url.pathname === '/api/project') { if (stale) await refresh(); return json(res, 200, body); }
       if (url.pathname === '/api/task-flow') {
         const task = String(url.searchParams.get('task') || '');
         if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(task)) return json(res, 400, { error: 'A valid task id is required.' });
@@ -86,10 +124,10 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
       if (url.pathname === '/api/holdouts' && req.method === 'GET') return json(res, 200, await holdoutDashboard(cwd));
       if (url.pathname === '/api/settings' && req.method === 'GET') return json(res, 200, await settings(main, cwd));
       if (url.pathname === '/api/settings' && req.method === 'POST') { const result = await changeSettings(main, cwd, await requestBody(req)); await refresh(); return json(res, 200, result); }
-      if (url.pathname === '/api/devtools') { if (url.searchParams.has('refresh')) devtools = null; return json(res, 200, serializeDevtools(await analysis())); }
+      if (url.pathname === '/api/devtools') { if (url.searchParams.has('refresh')) discardAnalysis(); return json(res, 200, (await analysis()).body); }
       if (url.pathname === '/api/source') {
         // Only files the analysis already knows can be read: no path traversal, no secrets.
-        const report = await analysis(), file = url.searchParams.get('file') || '';
+        const { report } = await analysis(), file = url.searchParams.get('file') || '';
         const known = report.fileIndex.has(file) || report.routes.items.some(route => route.file === file) || report.integrations.manifests.includes(file);
         if (!known) return json(res, 404, { error: 'Unknown file.' });
         const text = await readFile(join(report.root, file), 'utf8').catch(() => null);
@@ -101,6 +139,7 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
         res.write(`event: ready\ndata: ${JSON.stringify({ version })}\n\n`);
         clients.add(res); req.once('close', () => clients.delete(res));
+        if (stale) refresh().catch(() => {}); // a page that reconnects missed the changes made meanwhile
         return undefined;
       }
       if (url.pathname === '/api/refresh' && req.method === 'POST') { await refresh(); res.writeHead(204); return res.end(); }
@@ -148,13 +187,13 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
   if (watch) {
     const { watch: fsWatch } = await import('node:fs');
     const watcher = fsWatch(cwd, { recursive: true }, (_event, name) => {
-      // Ignore Maverick's own cache and Git internals, or every refresh would trigger another.
-      if (name && /(^|[\\/])(\.git|node_modules|\.maverick[\\/]cache)([\\/]|$)/.test(String(name))) return;
+      // Maverick's own cache and Git internals are among these, or every refresh would trigger another.
+      if (name && unwatched(name)) return;
       // A running loop writes its state often: the Loops view follows it without rebuilding the index.
       if (name && /[\\/]loops[\\/]/.test(String(name))) { loops.onFileChange(name); return; }
-      clearTimeout(timer); timer = setTimeout(() => refresh().catch(() => {}), 300);
+      onProjectChange();
     });
-    server.once('close', () => { watcher.close(); for (const client of clients) client.end(); });
+    server.once('close', () => { clearTimeout(timer); watcher.close(); for (const client of clients) client.end(); });
   }
   server.once('close', () => { agents.close(); loops.close(); });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(Number(port), host, resolve); }); return server;

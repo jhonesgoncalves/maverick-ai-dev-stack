@@ -89,11 +89,12 @@ export async function render({ keepScroll = false } = {}) {
 window.addEventListener('hashchange', () => { closeOverlays(); render(); });
 
 /* ── Live refresh ────────────────────────────────────────────────── */
-let refreshTimer;
+let refreshTimer, missed = false;
 function connect() {
   if (!window.EventSource) return;
   const source = new EventSource('/api/events');
-  source.addEventListener('changed', () => {
+  const onChanged = () => {
+    if (document.hidden) { missed = true; return; } // a background tab catches up when it is shown again
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(async () => {
       if (parse().page === 'codebase') { await loadProject().catch(() => {}); return; } // the codebase views refresh themselves
@@ -102,7 +103,9 @@ function connect() {
       await loadProject().catch(() => {});
       if (!document.querySelector('.overlay, .drawer-wrap')) render({ keepScroll: true });
     }, 250);
-  });
+  };
+  source.addEventListener('changed', onChanged);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && missed) { missed = false; onChanged(); } });
   const relay = name => source.addEventListener(name, event => { try { bus.dispatchEvent(new CustomEvent(name, { detail: JSON.parse(event.data) })); } catch { /* malformed event */ } });
   relay('agent'); relay('agent-end'); relay('loop'); relay('loop-end');
   bus.addEventListener('loop-end', async () => { await loops.loadLoops(true).catch(() => {}); if (parse().page !== 'loops') render({ keepScroll: true }); });

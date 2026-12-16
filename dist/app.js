@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import {
   main
-} from "./chunk-ZTZU47DN.js";
-import "./chunk-XFU6F3IL.js";
-import "./chunk-P3HZXI5Z.js";
-import "./chunk-5QOS2D55.js";
-import "./chunk-ONE7H2FR.js";
-import "./chunk-MYBR3ZVS.js";
+} from "./chunk-5T46HHHN.js";
+import "./chunk-KM2PQZAX.js";
+import "./chunk-BV6UAID4.js";
+import "./chunk-CF3QWGP5.js";
+import "./chunk-PSBJEHNW.js";
+import "./chunk-CPISCDTN.js";
 import "./chunk-CJM6UDEI.js";
 import "./chunk-MV66CFUZ.js";
 import "./chunk-7NWRWT3R.js";
@@ -29,7 +29,7 @@ async function launcher() {
   const [{ default: React }, { render }, { HomeScreen }, { projectSnapshot }] = await Promise.all([
     import("react"),
     import("ink"),
-    import("./HomeScreen-IMVTUTDW.js"),
+    import("./HomeScreen-HNSETI3U.js"),
     import("./snapshot-H5BZJPWB.js")
   ]);
   let chosen;

@@ -1,15 +1,15 @@
 import {
   commandRegistry
-} from "./chunk-XFU6F3IL.js";
+} from "./chunk-KM2PQZAX.js";
 import {
   INSTRUCTION_ADAPTERS
-} from "./chunk-P3HZXI5Z.js";
+} from "./chunk-BV6UAID4.js";
 import {
   buildGraph,
   churn,
   inspectProject,
   rankHotspots
-} from "./chunk-MYBR3ZVS.js";
+} from "./chunk-CPISCDTN.js";
 import {
   IGNORED_DIRS,
   loadConfig,
@@ -22,7 +22,7 @@ import {
 } from "./chunk-NBABBXKT.js";
 
 // src/core/lens-index.js
-import { mkdir, readFile, readdir, stat, writeFile } from "fs/promises";
+import { mkdir, open, readFile, readdir, stat, writeFile } from "fs/promises";
 import { join, relative, resolve } from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
@@ -48,11 +48,30 @@ function title(body, fallback) {
 async function walk(root, visitor, depth = 0) {
   if (depth > 8) return;
   for (const entry of await entries(root)) {
-    if (IGNORED_DIRS.has(entry.name) && entry.name !== ".maverick" || entry.name === "cache" && root.endsWith(".maverick")) continue;
+    if (IGNORED_DIRS.has(entry.name) && entry.name !== ".maverick" || entry.name === "cache" && root.endsWith(".maverick") || entry.name === "worktrees" && /[\\/]\.[^\\/]+$/.test(root)) continue;
     const path = join(root, entry.name);
     if (entry.isDirectory()) await walk(path, visitor, depth + 1);
     else if (entry.isFile()) await visitor(path, entry);
   }
+}
+var MAX_DOC_BYTES = 256 * 1024;
+var MAX_DOCS_BYTES = 24 * 1024 * 1024;
+async function readDoc(path, size) {
+  if (size <= MAX_DOC_BYTES) return text(path);
+  const file = await open(path).catch(() => null);
+  if (!file) return "";
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(MAX_DOC_BYTES), 0, MAX_DOC_BYTES, 0);
+    return buffer.toString("utf8", 0, bytesRead);
+  } catch {
+    return "";
+  } finally {
+    await file.close();
+  }
+}
+function describeDoc(rel, path, body, size) {
+  const item = { path: rel, title: title(body, rel), excerpt: body.replace(/^---[\s\S]*?---/, "").replace(/\s+/g, " ").slice(0, 220), content: body, type: /(?:^|\/)(?:PRD|TECHSPEC|SPEC)\.md$/i.test(path) ? "SPEC" : /(?:^|\/)ADR[-_]?\d|architecture.*decision/i.test(rel) ? "ADR" : "DOC", ...size > MAX_DOC_BYTES && { truncated: true } };
+  return { item, spec: item.type === "SPEC" ? { status: /\b(?:FILL ME|TODO|TBD)\b/.test(body) ? "draft" : "documented", acceptanceCriteria: section(body, "Acceptance Criteria"), openQuestions: section(body, "Open Questions") } : null };
 }
 async function git(cwd, args) {
   try {
@@ -80,7 +99,8 @@ async function flowSummary(dir) {
   }
   return states;
 }
-async function buildProjectIndex(cwd) {
+var createIndexCache = () => ({ scans: /* @__PURE__ */ new Map(), docs: /* @__PURE__ */ new Map() });
+async function buildProjectIndex(cwd, { cache = createIndexCache() } = {}) {
   const root = resolve(cwd), [config, project] = await Promise.all([loadConfig(root), inspectProject(root)]);
   const taskBase = join(root, config.taskRoot);
   const tasks = [];
@@ -94,17 +114,22 @@ async function buildProjectIndex(cwd) {
   const docs = [];
   const adrs = [];
   const specs = [];
+  const read = /* @__PURE__ */ new Map();
+  let docBytes = 0;
   await walk(root, async (path) => {
-    const rel = relative(root, path);
     if (!/\.(md|mdx|txt)$/i.test(path)) return;
-    const body = await text(path);
-    if (/\.(md|mdx|txt)$/i.test(path)) {
-      const item = { path: rel, title: title(body, rel), excerpt: body.replace(/^---[\s\S]*?---/, "").replace(/\s+/g, " ").slice(0, 220), content: body, type: /(?:^|\/)(?:PRD|TECHSPEC|SPEC)\.md$/i.test(path) ? "SPEC" : /(?:^|\/)ADR[-_]?\d|architecture.*decision/i.test(rel) ? "ADR" : "DOC" };
-      docs.push(item);
-      if (item.type === "SPEC") specs.push({ ...item, status: /\b(?:FILL ME|TODO|TBD)\b/.test(body) ? "draft" : "documented", acceptanceCriteria: section(body, "Acceptance Criteria"), openQuestions: section(body, "Open Questions") });
-      if (item.type === "ADR") adrs.push(item);
-    }
+    const rel = relative(root, path), info = await stat(path).catch(() => null);
+    if (!info) return;
+    const stamp = `${info.mtimeMs}:${info.size}`, known = cache.docs.get(rel);
+    const doc = known?.stamp === stamp ? known : { stamp, ...describeDoc(rel, path, await readDoc(path, info.size), info.size) };
+    docBytes += Math.min(info.size, MAX_DOC_BYTES);
+    if (docBytes > MAX_DOCS_BYTES && !doc.item.omitted) doc.item = JSON.parse(JSON.stringify({ ...doc.item, content: "", truncated: true, omitted: true }));
+    read.set(rel, doc);
+    docs.push(doc.item);
+    if (doc.item.type === "SPEC") specs.push({ ...doc.item, ...doc.spec });
+    if (doc.item.type === "ADR") adrs.push(doc.item);
   });
+  cache.docs = read;
   const status = await git(root, ["status", "--short", "--", "."]);
   const log = await git(root, ["log", "-5", "--pretty=format:%h %s"]);
   const branch = await git(root, ["branch", "--show-current"]);
@@ -113,7 +138,7 @@ async function buildProjectIndex(cwd) {
   const workflows = (await entries(join(root, "workflows"))).filter((x) => x.isFile()).map((x) => ({ name: x.name.replace(/\.md$/, ""), path: `workflows/${x.name}` }));
   const lab = await Promise.all((await entries(join(root, "lab"))).filter((x) => x.isFile()).map(async (x) => ({ name: x.name, path: `lab/${x.name}`, content: (await text(join(root, "lab", x.name))).slice(0, 1e5) })));
   const signals = tasks.flatMap((t) => !t.done && t.validation === "verification pending" ? [{ level: "warning", text: `${t.id}: verification evidence is missing.` }] : []).concat(specs.filter((s) => /\b(?:FILL ME|TODO|TBD)\b/.test(s.openQuestions)).map((s) => ({ level: "warning", text: `${s.title}: unresolved questions.` })));
-  const [graph, counts] = await Promise.all([buildGraph(root), churn(root)]);
+  const [graph, counts] = await Promise.all([buildGraph(root, { scans: cache.scans }), churn(root)]);
   const modules = graph.nodes.map((node) => ({ path: node.id, language: node.language, kind: node.test ? "test" : "module", confidence: "Detected", fanIn: node.fanIn, fanOut: node.fanOut, instability: node.instability, imports: graph.out.get(node.id) }));
   const couplings = graph.edges.map((edge) => ({ from: edge.from, to: edge.to, strength: edge.dynamic ? "lazy import" : "static import" }));
   const hotspots = rankHotspots(graph, counts, 10);
@@ -126,15 +151,16 @@ async function buildProjectIndex(cwd) {
   const capabilities = [{ id: "workflow", name: "Idea to tasks pipeline", category: "workflow", description: "maverick new turns an idea into a PRD, a technical spec and a task graph with your AI agent, then builds, verifies and reviews it.", status: "available", commands: ["new", "instructions", "generate", "validate", "subtask", "flow"] }, { id: "project-map", name: "Project intelligence", category: "project-intelligence", description: "Languages, frameworks, verification commands, resolved import graph, cycles, impact, hotspots and a read-only MCP server for any stack.", status: "available", commands: ["map", "stack", "graph", "impact", "hotspots", "mcp", "doctor"] }, { id: "review", name: "Evidence and review gates", category: "review", description: "Verification, scope, security, dependencies and merge readiness.", status: "available", commands: ["verify", "review", "guard", "security", "deps", "readiness"] }, { id: "governance", name: "Governance and handoff", category: "automation", description: "Policy, handoff, learnings, PR draft and CI generator.", status: "available", commands: ["policy", "handoff", "learn", "pr", "ci"] }, { id: "adapters", name: "AI adapters", category: "adapter", description: "Local adapter templates for supported coding tools.", status: "available", commands: ["adapter"] }, { id: "agent-runtime", name: "Agent runtime", category: "automation", description: "Headless Claude Code, Codex, Cursor, Gemini CLI, Antigravity, Copilot CLI, Kiro, OpenCode or custom agents with trusted providers, permission ceilings, routing by subtask type, hooks and transcripts.", status: "available", commands: ["agent", "flow"] }, { id: "capabilities", name: "Capability manager", category: "adapter", description: "Install skills, agents, commands and MCP servers into Claude Code, Codex, Cursor, Copilot, Gemini CLI, Antigravity, Windsurf, Kiro and OpenCode with a lockfile and drift detection.", status: "available", commands: ["catalog", "add", "remove", "installed", "sync"] }, { id: "lab", name: "Maverick Lab", category: "lab", description: "Experiments and measurement scorecards.", status: lab.length ? "available" : "not configured", commands: [] }];
   return { generatedAt: (/* @__PURE__ */ new Date()).toISOString(), project: { ...project, root, version: packageVersion, activePreset: config.workflow.default, activeAdapter: config.adapter, packageManager: project.packageManagers[0] || "unknown" }, commands: commandRegistry, presets: Object.values(presets).map((p) => ({ ...p, usageCount: tasks.filter((t) => t.preset === p.id).length, source: "built-in" })), tasks, specs, docs, adrs, modules, couplings, graph: { health: graph.health, cycles: graph.cycles, hubs: graph.hubs, hotspots, truncated: Boolean(graph.truncated) }, improvements, git: { branch: branch || "not a Git repository", changes: status.split("\n").filter(Boolean), commits: log.split("\n").filter(Boolean) }, adapters, agents, workflows, lab, capabilities, signals };
 }
-async function cacheProjectIndex(cwd, index) {
+async function cacheProjectIndex(cwd, index, body = JSON.stringify(index)) {
   const dir = join(cwd, ".maverick", "cache");
   await mkdir(dir, { recursive: true });
   const path = join(dir, "project-index.json");
-  await writeFile(path, JSON.stringify(index, null, 2));
+  await writeFile(path, body);
   return path;
 }
 
 export {
+  createIndexCache,
   buildProjectIndex,
   cacheProjectIndex
 };

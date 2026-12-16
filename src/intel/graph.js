@@ -123,7 +123,7 @@ async function tsconfigs(root, read) {
   return byDir;
 }
 
-async function projectContext(root, files, texts = new Map()) {
+async function projectContext(root, files, declared = new Map()) {
   const read = async path => readFile(join(root, path), 'utf8').catch(() => '');
   const manifests = await listFiles(root, file => /(^|\/)(package\.json|go\.mod|Cargo\.toml|composer\.json|pubspec\.yaml)$/.test(file), { depthLimit: 6 });
   const workspaces = new Map(), goModules = [], crates = new Map(), crateNames = new Map(), psr4 = [], dartPackages = new Map();
@@ -146,10 +146,10 @@ async function projectContext(root, files, texts = new Map()) {
   for (const file of files) {
     const dir = posix(dirname(file)), stem = file.split('/').pop().replace(/\.[^.]+$/, '');
     byDir.set(dir, [...(byDir.get(dir) || []), file]); byStem.set(stem, [...(byStem.get(stem) || []), file]);
-    const text = texts.get(file);
-    if (!text) continue;
-    if (file.endsWith('.cs')) for (const match of text.matchAll(/^\s*namespace\s+([\w.]+)/gm)) csNamespaces.set(match[1], [...(csNamespaces.get(match[1]) || []), file]);
-    if (/\.exs?$/.test(file)) for (const match of text.matchAll(/^\s*def(?:module|protocol)\s+([\w.]+)/gm)) if (!elixirModules.has(match[1])) elixirModules.set(match[1], file);
+    for (const name of declared.get(file) || []) {
+      if (file.endsWith('.cs')) csNamespaces.set(name, [...(csNamespaces.get(name) || []), file]);
+      else if (!elixirModules.has(name)) elixirModules.set(name, file);
+    }
   }
   const pythonRoots = ['src', 'lib', 'app'].filter(dir => files.some(file => file.startsWith(`${dir}/`) && file.endsWith('.py')));
   const includeDirs = [...byDir.keys()].filter(dir => /(^|\/)include$/.test(dir));
@@ -176,38 +176,62 @@ export function stronglyConnected(nodes, adjacency) {
   return components.sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
 }
 
+/** C# namespaces and Elixir modules a file declares: those languages import by name, not by path. */
+function declaredNames(file, text) {
+  const pattern = file.endsWith('.cs') ? /^\s*namespace\s+([\w.]+)/gm : /\.exs?$/.test(file) ? /^\s*def(?:module|protocol)\s+([\w.]+)/gm : null;
+  return pattern ? [...text.matchAll(pattern)].map(match => match[1]) : [];
+}
+
 /** Resolves one import specifier of `from` to the project files it refers to. */
-export async function createResolver(root, files, texts) {
-  const ctx = await projectContext(root, files, texts);
+export async function createResolver(root, files, texts = new Map()) {
+  const ctx = await projectContext(root, files, new Map([...texts].map(([file, text]) => [file, declaredNames(file, text)])));
   return (language, spec, from) => RESOLVERS[language]?.(spec, from, ctx) || [];
+}
+
+/** What the graph needs from one file, so its text can be dropped as soon as it is scanned. */
+function scanFile(file, text) {
+  const language = languageForPath(file);
+  const scan = {
+    imports: extractImports(language, text),
+    // Lazy `import()` is a deliberate runtime boundary: it counts for impact, not for cycles.
+    lazy: /Script$/.test(language) ? [...text.matchAll(/import\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1]) : [],
+    declares: declaredNames(file, text),
+    lines: text ? text.split('\n').length : 0
+  };
+  // A regex match is a view into the text it came from and keeps all of it in memory: copy the strings.
+  return JSON.parse(JSON.stringify(scan));
 }
 
 /**
  * Scans the project and returns nodes, resolved edges, and per-file metrics. Pass a
- * `sources` Map to keep each file's text for other analyzers, so files are read once.
+ * `sources` Map to keep each file's text for other analyzers, so files are read once; without
+ * it no text is kept. Pass a `scans` Map, kept between calls, to read only the files that changed.
  */
-export async function buildGraph(root, { sources = new Map() } = {}) {
-  const files = await sourceFiles(root);
+export async function buildGraph(root, { sources, scans } = {}) {
+  const files = await sourceFiles(root), current = new Map();
   for (const file of files) {
     const info = await stat(join(root, file)).catch(() => null);
     if (!info || info.size > MAX_BYTES) continue;
-    sources.set(file, await readFile(join(root, file), 'utf8').catch(() => ''));
+    const stamp = `${info.mtimeMs}:${info.size}`, known = scans?.get(file);
+    if (!sources && known?.stamp === stamp) { current.set(file, known); continue; }
+    const text = await readFile(join(root, file), 'utf8').catch(() => '');
+    sources?.set(file, text);
+    current.set(file, { stamp, ...scanFile(file, text) });
   }
-  const ctx = await projectContext(root, files, sources);
+  if (scans) { scans.clear(); for (const [file, scan] of current) scans.set(file, scan); }
+  const ctx = await projectContext(root, files, new Map([...current].map(([file, scan]) => [file, scan.declares])));
   const nodes = [], edges = [];
   for (const file of files) {
-    if (!sources.has(file)) continue;
-    const language = languageForPath(file), text = sources.get(file);
-    const imports = extractImports(language, text), targets = new Map();
-    // Lazy `import()` is a deliberate runtime boundary: it counts for impact, not for cycles.
-    const lazy = /Script$/.test(language) ? new Set([...text.matchAll(/import\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1])) : new Set();
+    const scan = current.get(file);
+    if (!scan) continue;
+    const language = languageForPath(file), { imports } = scan, targets = new Map(), lazy = new Set(scan.lazy);
     for (const spec of imports) {
       for (const target of (RESOLVERS[language]?.(spec, file, ctx) || [])) {
         if (target === file && !spec.startsWith('mod:')) continue;
         targets.set(target, (targets.get(target) ?? true) && lazy.has(spec));
       }
     }
-    nodes.push({ id: file, language, test: TEST.test(file), lines: text ? text.split('\n').length : 0, imports: imports.length });
+    nodes.push({ id: file, language, test: TEST.test(file), lines: scan.lines, imports: imports.length });
     for (const [target, dynamic] of targets) edges.push({ from: file, to: target, ...(dynamic && { dynamic: true }) });
   }
   return withMetrics(nodes, edges, { truncated: files.length >= MAX_FILES, files });

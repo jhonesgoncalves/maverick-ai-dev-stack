@@ -10,9 +10,9 @@ const META = {
 
 function items(page) {
   const p = store.project;
-  if (page === 'specs') return (p.specs || []).map(s => ({ path: s.path, title: s.path.split('/').slice(-2, -1)[0] || s.title, content: s.content, tag: s.path.match(/(PRD|SPEC|TECHSPEC)\.md$/i)?.[1]?.toUpperCase() || 'SPEC', tone: s.status === 'draft' ? 'warn' : '', status: s.status, task: s.path.match(/tasks\/([^/]+)\//)?.[1] }));
+  if (page === 'specs') return (p.specs || []).map(s => ({ path: s.path, title: s.path.split('/').slice(-2, -1)[0] || s.title, content: s.content, truncated: s.truncated, tag: s.path.match(/(PRD|SPEC|TECHSPEC)\.md$/i)?.[1]?.toUpperCase() || 'SPEC', tone: s.status === 'draft' ? 'warn' : '', status: s.status, task: s.path.match(/tasks\/([^/]+)\//)?.[1] }));
   if (page === 'lab') return (p.lab || []).map(l => ({ path: l.path, title: l.name, content: l.content, tag: 'LAB' }));
-  return (p.docs || []).filter(doc => doc.type !== 'SPEC' && !doc.path.includes('.maverick/')).map(doc => ({ path: doc.path, title: doc.title, content: doc.content, tag: doc.type, tone: doc.type === 'ADR' ? 'info' : '' }));
+  return (p.docs || []).filter(doc => doc.type !== 'SPEC' && !doc.path.includes('.maverick/')).map(doc => ({ path: doc.path, title: doc.title, content: doc.content, truncated: doc.truncated, tag: doc.type, tone: doc.type === 'ADR' ? 'info' : '' }));
 }
 
 export const title = ({ route }) => META[route.page].title;
@@ -28,7 +28,7 @@ export function render({ route }) {
     <div class="split">
       <section class="card"><div style="padding:10px;border-bottom:1px solid var(--line-soft)"><label class="field">${icon('search')}<input id="lib-q" data-input="search" placeholder="Search ${meta.title.toLowerCase()}" value="${esc(queries[page])}" aria-label="Search"></label></div>
         <div class="list">${list.length ? list.slice(0, 300).map(item => `<a class="list-item ${item === selected ? 'on' : ''}" href="#/${page}?path=${encodeURIComponent(item.path)}">${icon('file')}<div class="t"><b>${esc(item.title)}</b><small>${esc(item.path)}</small></div>${pill(item.tag, item.tone)}</a>`).join('') : '<div class="empty">No match.</div>'}</div></section>
-      <section class="card" style="min-width:0">${selected ? `<div class="reader-head"><h2>${esc(selected.title)}</h2>${selected.task ? `<a class="btn sm" href="#/tasks/${encodeURIComponent(selected.task)}">${icon('tasks')}Open task</a>` : ''}<button class="btn sm ghost" data-act="copy-path" data-path="${esc(selected.path)}">${icon('copy')}Copy path</button><span class="path">${esc(selected.path)}</span></div><div class="md">${markdown(selected.content || '')}</div>` : '<div class="empty">Select a document.</div>'}</section>
+      <section class="card" style="min-width:0">${selected ? `<div class="reader-head"><h2>${esc(selected.title)}</h2>${selected.task ? `<a class="btn sm" href="#/tasks/${encodeURIComponent(selected.task)}">${icon('tasks')}Open task</a>` : ''}<button class="btn sm ghost" data-act="copy-path" data-path="${esc(selected.path)}">${icon('copy')}Copy path</button><span class="path">${esc(selected.path)}</span></div>${selected.truncated ? `<div class="banner">${icon('alert')}This document is too large to show in full here. Open the file to read all of it.</div>` : ''}<div class="md">${markdown(selected.content || '')}</div>` : '<div class="empty">Select a document.</div>'}</section>
     </div></div>`;
 }
 

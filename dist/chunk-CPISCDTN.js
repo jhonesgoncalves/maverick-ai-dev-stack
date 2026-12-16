@@ -2079,7 +2079,7 @@ async function tsconfigs(root, read2) {
   }
   return byDir;
 }
-async function projectContext(root, files, texts = /* @__PURE__ */ new Map()) {
+async function projectContext(root, files, declared = /* @__PURE__ */ new Map()) {
   const read2 = async (path) => readFile11(join10(root, path), "utf8").catch(() => "");
   const manifests = await listFiles(root, (file) => /(^|\/)(package\.json|go\.mod|Cargo\.toml|composer\.json|pubspec\.yaml)$/.test(file), { depthLimit: 6 });
   const workspaces = /* @__PURE__ */ new Map(), goModules = [], crates = /* @__PURE__ */ new Map(), crateNames = /* @__PURE__ */ new Map(), psr4 = [], dartPackages = /* @__PURE__ */ new Map();
@@ -2116,11 +2116,9 @@ async function projectContext(root, files, texts = /* @__PURE__ */ new Map()) {
     const dir = posix(dirname2(file)), stem2 = file.split("/").pop().replace(/\.[^.]+$/, "");
     byDir.set(dir, [...byDir.get(dir) || [], file]);
     byStem.set(stem2, [...byStem.get(stem2) || [], file]);
-    const text = texts.get(file);
-    if (!text) continue;
-    if (file.endsWith(".cs")) for (const match of text.matchAll(/^\s*namespace\s+([\w.]+)/gm)) csNamespaces.set(match[1], [...csNamespaces.get(match[1]) || [], file]);
-    if (/\.exs?$/.test(file)) {
-      for (const match of text.matchAll(/^\s*def(?:module|protocol)\s+([\w.]+)/gm)) if (!elixirModules.has(match[1])) elixirModules.set(match[1], file);
+    for (const name of declared.get(file) || []) {
+      if (file.endsWith(".cs")) csNamespaces.set(name, [...csNamespaces.get(name) || [], file]);
+      else if (!elixirModules.has(name)) elixirModules.set(name, file);
     }
   }
   const pythonRoots = ["src", "lib", "app"].filter((dir) => files.some((file) => file.startsWith(`${dir}/`) && file.endsWith(".py")));
@@ -2156,31 +2154,56 @@ function stronglyConnected(nodes, adjacency) {
   for (const node2 of nodes) if (!indices.has(node2)) connect(node2);
   return components2.sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
 }
-async function createResolver(root, files, texts) {
-  const ctx = await projectContext(root, files, texts);
+function declaredNames(file, text) {
+  const pattern = file.endsWith(".cs") ? /^\s*namespace\s+([\w.]+)/gm : /\.exs?$/.test(file) ? /^\s*def(?:module|protocol)\s+([\w.]+)/gm : null;
+  return pattern ? [...text.matchAll(pattern)].map((match) => match[1]) : [];
+}
+async function createResolver(root, files, texts = /* @__PURE__ */ new Map()) {
+  const ctx = await projectContext(root, files, new Map([...texts].map(([file, text]) => [file, declaredNames(file, text)])));
   return (language, spec, from) => RESOLVERS[language]?.(spec, from, ctx) || [];
 }
-async function buildGraph(root, { sources = /* @__PURE__ */ new Map() } = {}) {
-  const files = await sourceFiles(root);
+function scanFile(file, text) {
+  const language = languageForPath(file);
+  const scan = {
+    imports: extractImports(language, text),
+    // Lazy `import()` is a deliberate runtime boundary: it counts for impact, not for cycles.
+    lazy: /Script$/.test(language) ? [...text.matchAll(/import\(\s*['"]([^'"]+)['"]\s*\)/g)].map((match) => match[1]) : [],
+    declares: declaredNames(file, text),
+    lines: text ? text.split("\n").length : 0
+  };
+  return JSON.parse(JSON.stringify(scan));
+}
+async function buildGraph(root, { sources, scans } = {}) {
+  const files = await sourceFiles(root), current = /* @__PURE__ */ new Map();
   for (const file of files) {
     const info = await stat(join10(root, file)).catch(() => null);
     if (!info || info.size > MAX_BYTES) continue;
-    sources.set(file, await readFile11(join10(root, file), "utf8").catch(() => ""));
+    const stamp = `${info.mtimeMs}:${info.size}`, known = scans?.get(file);
+    if (!sources && known?.stamp === stamp) {
+      current.set(file, known);
+      continue;
+    }
+    const text = await readFile11(join10(root, file), "utf8").catch(() => "");
+    sources?.set(file, text);
+    current.set(file, { stamp, ...scanFile(file, text) });
   }
-  const ctx = await projectContext(root, files, sources);
+  if (scans) {
+    scans.clear();
+    for (const [file, scan] of current) scans.set(file, scan);
+  }
+  const ctx = await projectContext(root, files, new Map([...current].map(([file, scan]) => [file, scan.declares])));
   const nodes = [], edges = [];
   for (const file of files) {
-    if (!sources.has(file)) continue;
-    const language = languageForPath(file), text = sources.get(file);
-    const imports = extractImports(language, text), targets = /* @__PURE__ */ new Map();
-    const lazy = /Script$/.test(language) ? new Set([...text.matchAll(/import\(\s*['"]([^'"]+)['"]\s*\)/g)].map((match) => match[1])) : /* @__PURE__ */ new Set();
+    const scan = current.get(file);
+    if (!scan) continue;
+    const language = languageForPath(file), { imports } = scan, targets = /* @__PURE__ */ new Map(), lazy = new Set(scan.lazy);
     for (const spec of imports) {
       for (const target of RESOLVERS[language]?.(spec, file, ctx) || []) {
         if (target === file && !spec.startsWith("mod:")) continue;
         targets.set(target, (targets.get(target) ?? true) && lazy.has(spec));
       }
     }
-    nodes.push({ id: file, language, test: TEST2.test(file), lines: text ? text.split("\n").length : 0, imports: imports.length });
+    nodes.push({ id: file, language, test: TEST2.test(file), lines: scan.lines, imports: imports.length });
     for (const [target, dynamic] of targets) edges.push({ from: file, to: target, ...dynamic && { dynamic: true } });
   }
   return withMetrics(nodes, edges, { truncated: files.length >= MAX_FILES, files });
@@ -2310,7 +2333,7 @@ async function readHumanSuite(source) {
   return bundle;
 }
 var runningLoop = async (taskDir) => {
-  const { lockHolder } = await import("./engine-WROBFDQC.js");
+  const { lockHolder } = await import("./engine-YGNYJLFJ.js");
   return lockHolder(taskDir);
 };
 var resultMac = (key, tests) => createHmac("sha256", key).update(canonical(tests)).digest("hex");
@@ -2320,7 +2343,7 @@ async function sealBase(cwd, taskDir, options) {
     if (!commit) throw new Error(`unknown revision: ${options.base}`);
     return { tree: await treeOf(cwd, commit), from: options.base };
   }
-  const { newestTaskLoop } = await import("./model-JLFNHDCK.js"), { readState: readState2 } = await import("./engine-WROBFDQC.js"), id3 = await newestTaskLoop(taskDir);
+  const { newestTaskLoop } = await import("./model-JLFNHDCK.js"), { readState: readState2 } = await import("./engine-YGNYJLFJ.js"), id3 = await newestTaskLoop(taskDir);
   const state = id3 ? await readState2(taskDir, id3).catch(() => null) : null;
   if (state?.baseTree) return { tree: state.baseTree, from: `the start of loop ${id3}` };
   return { tree: await snapshot(cwd), from: "the working tree" };
@@ -4214,7 +4237,7 @@ async function runSealedGate(context, gate2, prior = [], state = {}) {
   if (readiness.state === "missing") return { ...base2, status: "pending", issues: [`no sealed suite: a sealer writes one with maverick seal ${context.task}`] };
   if (["committed", "discarded"].includes(readiness.state)) return { ...base2, status: "skipped", issues: [], summary: readiness.state === "committed" ? "the sealed tests were committed: they run with the visible checks now" : "the sealed tests were discarded at review" };
   if (readiness.state !== "ready") return { ...base2, status: "pending", issues: [readiness.detail] };
-  const { lockHolder } = await import("./engine-WROBFDQC.js");
+  const { lockHolder } = await import("./engine-YGNYJLFJ.js");
   if (await lockHolder(context.taskDir)) return { ...base2, status: "pending", issues: ["a loop is running for this task; its sealed tests run inside it"] };
   const scratch = await mkdtemp3(join16(tmpdir3(), "maverick-sealed-index-"));
   let tree;
@@ -4477,7 +4500,7 @@ async function recordApproval(context, flow, gateId, { decision = "approve", by 
   return { approval, run: run2, next: run2 ? NEXT_STEP[run2.outcome] : null };
 }
 async function runFlow(context, flow, { reset = false, autoApprove = false, agent } = {}) {
-  if (flow.apiVersion === "maverick.flow/v2") return (await import("./graph-run-2NS322WG.js")).runFlowGraph(context, flow, { reset });
+  if (flow.apiVersion === "maverick.flow/v2") return (await import("./graph-run-YZU5SWAB.js")).runFlowGraph(context, flow, { reset });
   let state = await readState(context.taskDir, flow.name);
   const notes = [], ctx = { ...context, flow: flow.name };
   if (state.integrity && state.integrity !== flow.integrity) {

@@ -1,6 +1,6 @@
 import {
   guardAgentRun
-} from "./chunk-5QOS2D55.js";
+} from "./chunk-CF3QWGP5.js";
 import {
   allBlockingPass,
   checkBudget,
@@ -27,7 +27,7 @@ import {
   tokens,
   verifyLoop,
   wouldExceed
-} from "./chunk-ONE7H2FR.js";
+} from "./chunk-PSBJEHNW.js";
 import {
   DECIDED_APART,
   HEALTH_RULES,
@@ -132,7 +132,7 @@ import {
   writeEvidence,
   writeSealed,
   writeVaultFile
-} from "./chunk-MYBR3ZVS.js";
+} from "./chunk-CPISCDTN.js";
 import {
   LOOP_DEFAULTS,
   gateIssues,
@@ -3818,7 +3818,7 @@ ${flow.gates.map((gate) => `  ${gate.id.padEnd(14)}${gate.type}${gate.run ? `:${
   }
   if (action === "run") {
     const [name, slug] = args, flow = await findFlow(cwd, name), { dir } = await getTask(cwd, slug), config = await loadConfig(cwd);
-    const invoke = async (argv) => (await import("./cli-XW37RVEX.js")).main(argv, cwd);
+    const invoke = async (argv) => (await import("./cli-AA45RIOZ.js")).main(argv, cwd);
     const agentRuns = [];
     const autoApprove2 = Boolean(options.autoApprove);
     const reportDir = options.agent && (config.loop?.feedback || "criteria") !== "detailed" ? homePath(cwd, "reports", slug, "flows") : void 0;
@@ -3889,7 +3889,7 @@ The agent stopped: ${status4}. ${agent.result.summary}`);
   if (action === "approve") {
     const [name, slug, gateId] = args, flow = await findFlow(cwd, name), { dir } = await getTask(cwd, slug);
     if (options.reject && (!options.reason || options.reason === true)) throw new Error('explain the rejection with --reason "..."');
-    const invoke = async (argv) => (await import("./cli-XW37RVEX.js")).main(argv, cwd);
+    const invoke = async (argv) => (await import("./cli-AA45RIOZ.js")).main(argv, cwd);
     const { approval, run: run3, next } = await recordApproval({ cwd, task: slug, taskDir: dir, invoke }, flow, gateId, { decision: options.reject ? "reject" : "approve", by: typeof options.by === "string" ? options.by : process.env.USER || "human", ...typeof options.reason === "string" && { reason: options.reason } });
     if (options.json) return output(JSON.stringify({ ...approval, outcome: run3?.outcome || null }));
     return output(`${brand()} / FLOW APPROVAL
@@ -4446,7 +4446,7 @@ async function auditCommand(cwd, options = {}) {
   if (options.failOn && findings.some((item) => rank[item.severity] <= (rank[options.failOn] ?? -1))) process.exitCode = 1;
 }
 async function mcpCommand(cwd) {
-  const { serveMcp } = await import("./server-J7TSGXYS.js");
+  const { serveMcp } = await import("./server-K5FB6DD6.js");
   process.stderr.write(`maverick mcp: serving read-only project intelligence for ${cwd} over stdio
 `);
   await serveMcp({ cwd });
@@ -4813,7 +4813,7 @@ async function runWorkGraph({ cwd, task, options = {}, emit = () => {
   let previous = null;
   const measure = async () => {
     const copy = await seedWorktree(cwd, integration, taskDir);
-    const invoke = async (argv) => (await import("./cli-XW37RVEX.js")).main(argv, integration);
+    const invoke = async (argv) => (await import("./cli-AA45RIOZ.js")).main(argv, integration);
     const context = { cwd: integration, task, taskDir: copy, invoke, flow: flow.name, against: base.commit, timeoutMs: (config.loop?.gateTimeoutMinutes || 20) * 6e4 };
     const results = [];
     for (const gate of oracle) results.push(await evaluateGate(context, gate, {}, results));
@@ -5635,7 +5635,7 @@ ${fixes.map((fix) => `- ${fix}`).join("\n") || "- No fixes needed."}`);
 No telemetry is collected by Maverick.`);
 }
 async function lens(cwd, options = {}) {
-  const { startLens } = await import("./server-QLFRIS7M.js");
+  const { startLens } = await import("./server-IX7WOFEC.js");
   const port = Number(options.port || 4173), host = options.host || "127.0.0.1";
   const server = await startLens({ cwd, host, port, watch: !options.noWatch });
   const address = `http://${host}:${port}`;
