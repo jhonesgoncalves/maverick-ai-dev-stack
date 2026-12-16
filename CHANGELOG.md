@@ -4,6 +4,8 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-16
+
 ### Fixed: Lens memory and CPU use
 - Lens no longer piles up index rebuilds. Each file change used to start a full rebuild even while others were running, so an agent or a build writing nonstop in a large repository could grow the process to gigabytes. Now one build runs at a time, changes made meanwhile share one follow-up, and builds pause for four times as long as the last one took (30 seconds at most).
 - With no Lens page open, file changes only mark the index stale; it is rebuilt on the next visit. Background tabs catch up when they are shown again.
