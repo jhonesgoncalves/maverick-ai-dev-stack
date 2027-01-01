@@ -184,6 +184,18 @@ The result of `maverick loop verify`: `ok`, `entries`, `checkpoints`, `problems[
 
 Body `{ "task", "id", "reason"? }`. Writes the stop request a running loop polls, wherever it runs: its agent run is aborted and rolled back. `202 { requested: true }`; `409` when the loop is not running.
 
+## Maverick HQ
+
+[Maverick HQ](../hq/index.md) is a separate server with an API of its own. Lens only knows the way to it.
+
+### `GET /api/hq`
+
+`{ running, url, pid, version }` of this project's HQ, or `{ running: false }`.
+
+### `POST /api/hq/open`
+
+Starts the HQ in the background unless it runs already, and answers like `GET /api/hq` plus `started`.
+
 ## Capabilities and settings
 
 | Endpoint | Body or query | Does |

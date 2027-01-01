@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { seedLensEvidence } from './lens-example-evidence.mjs';
+import { ROLES, TEAMS } from '../src/office/catalog.js';
+import { createStore, validBot, validSettings } from '../src/office/store.js';
 
 /** Build a disposable fictional project, with its own private Maverick home. No real agents run. */
 export async function createLensExample() {
@@ -163,6 +165,11 @@ export async function createLensExample() {
     } catch (error) {
       throw new Error('The complete Lens example requires Git to create its verifiable proof records.', { cause: error });
     }
+    // A hired team that only ever rehearses: clicking around the example never calls a real AI.
+    const office = createStore(root), squad = TEAMS.find(team => team.id === 'product-squad');
+    await office.saveSettings(validSettings({ name: 'Northstar HQ', mode: 'rehearsal', concurrency: 4 }));
+    for (const id of squad.roles) { const { category: _category, tagline: _tagline, id: _id, ...role } = ROLES.find(item => item.id === id), name = ref => ROLES.find(item => item.id === ref).name.toLowerCase(); await office.saveBot(validBot({ ...role, id: name(id), ...(squad.reviewers[id] && { reviewer: name(squad.reviewers[id]) }) })); }
+    await office.saveKnowledge('# What the whole team knows\n\n- Orders are read through `src/services/orders.js`, never straight from the database.\n- Every endpoint that lists something is paginated.\n');
     await write('agents/reviewer.md', '# Reviewer\n\nReview scope, behavior, and evidence.\n');
     await write('adapters/codex/AGENTS.md.example', '# Codex adapter\n');
 

@@ -13,15 +13,16 @@ import { projectCommands } from './project.js';
 import { proofCommands } from './proof.js';
 import { sealCommands } from './seal.js';
 import { newCommands } from './new.js';
+import { hqCommands } from './hq.js';
 import { taskCommands } from './task.js';
 import { decideCommands } from './decide.js';
 
 // Display order for help and the Lens CLI explorer.
-const ORDER = ['lens', 'init', 'language', 'new', 'instructions', 'generate', 'subtask', 'flow', 'loop', 'arena', 'agent', 'map', 'stack', 'graph', 'hotspots', 'routes', 'coupling', 'audit', 'mcp', 'packet', 'checkpoint', 'impact', 'guard', 'integrity', 'ablation', 'structure', 'seal', 'unseal', 'contract', 'attention', 'explain', 'proof', 'scorecard', 'route', 'autonomy', 'canary', 'decision', 'trifecta', 'why', 'grounding', 'proposals', 'learn', 'handoff', 'readiness', 'policy', 'adapter', 'ci', 'catalog', 'add', 'remove', 'installed', 'sync', 'verify', 'security', 'deps', 'pr', 'done', 'reopen', 'validate', 'review', 'config', 'doctor', 'status', 'info', 'help'];
+const ORDER = ['hq', 'lens', 'init', 'language', 'new', 'instructions', 'generate', 'subtask', 'flow', 'loop', 'arena', 'agent', 'map', 'stack', 'graph', 'hotspots', 'routes', 'coupling', 'audit', 'mcp', 'packet', 'checkpoint', 'impact', 'guard', 'integrity', 'ablation', 'structure', 'seal', 'unseal', 'contract', 'attention', 'explain', 'proof', 'scorecard', 'route', 'autonomy', 'canary', 'decision', 'trifecta', 'why', 'grounding', 'proposals', 'learn', 'handoff', 'readiness', 'policy', 'adapter', 'ci', 'catalog', 'add', 'remove', 'installed', 'sync', 'verify', 'security', 'deps', 'pr', 'done', 'reopen', 'validate', 'review', 'config', 'doctor', 'status', 'info', 'help'];
 
 /** Help and the interactive launcher present commands in these groups, in this order. */
 export const GROUPS = [
-  { id: 'start', title: 'Get started', commands: ['init', 'language', 'status', 'doctor', 'lens'] },
+  { id: 'start', title: 'Get started', commands: ['init', 'language', 'status', 'doctor', 'lens', 'hq'] },
   { id: 'workflow', title: 'Plan & build', commands: ['new', 'instructions', 'generate', 'validate', 'subtask', 'packet'] },
   { id: 'gates', title: 'Verify & review', commands: ['verify', 'checkpoint', 'guard', 'integrity', 'ablation', 'structure', 'seal', 'unseal', 'contract', 'security', 'deps', 'review', 'attention', 'explain', 'proof', 'readiness', 'policy'] },
   { id: 'decide', title: 'Decide with evidence', commands: ['scorecard', 'route', 'autonomy', 'canary', 'decision', 'trifecta'] },
@@ -40,7 +41,7 @@ const helpCommand = { id: 'help', description: 'Show usage, or details for one c
  * command registry are all derived from this list. Each entry is
  * { id, group, description, aliases, usage, run({ cwd, arg, third, rest, options }) }.
  */
-export const commands = [...projectCommands, ...newCommands, ...taskCommands, ...gateCommands, ...proofCommands, ...sealCommands, ...memoryCommands, ...deliveryCommands, ...capabilityCommands, ...flowCommands, ...loopCommands, ...arenaCommands, ...agentCommands, ...intelCommands, ...decideCommands, helpCommand]
+export const commands = [...projectCommands, ...newCommands, ...taskCommands, ...gateCommands, ...proofCommands, ...sealCommands, ...memoryCommands, ...deliveryCommands, ...capabilityCommands, ...flowCommands, ...loopCommands, ...arenaCommands, ...hqCommands, ...agentCommands, ...intelCommands, ...decideCommands, helpCommand]
   .sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id))
   .map(command => ({ ...command, group: groupOf.get(command.id) || 'meta' }));
 

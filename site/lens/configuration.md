@@ -115,6 +115,7 @@ The `architecture` section tunes the Devtools analysis and `maverick coupling`, 
 |---|---|---|
 | `.maverick/cache/project-index.json` | On start and on every refresh | No — add `.maverick/cache/` to `.gitignore` |
 | `.maverick/config.json` | Trust, max permission, step defaults, language | Yes |
+| `.maverick/office/` | When you open [Maverick HQ](/hq/bots#files): bots, settings and shared knowledge | Yes, except `state/`, which it ignores by itself |
 | `.maverick/tasks/<task>/…` | Through the commands you run: new tasks, subtask status, flow state and approvals, agent transcripts, reports | Yes, as your team prefers |
 | Tool folders (`.claude/`, `.cursor/`, `.agents/`, …) and the capability lockfile | When you apply a capability change | Yes |
 

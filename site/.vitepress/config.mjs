@@ -36,6 +36,7 @@ export default defineConfig({
     footer: { message: 'AI writes. Engineers decide. · Code under MIT · content under CC BY-NC 4.0.', copyright: 'Maverick AI — local-first, no telemetry.' },
     nav: [
       { text: 'Guide', link: '/guide/getting-started', activeMatch: '/guide/(getting-started|installation|first-task|method|planning|workflow)' },
+      { text: 'HQ', link: '/hq/', activeMatch: '^/hq/' },
       { text: 'Lens', link: '/lens/', activeMatch: '^/lens/' },
       { text: 'CLI', link: '/reference/cli', activeMatch: '/reference/' },
       { text: 'Concepts', link: '/concepts/', activeMatch: '/concepts/' },
@@ -43,6 +44,10 @@ export default defineConfig({
       { text: 'Lab', link: '/lab/introduction', activeMatch: '/lab/' }
     ],
     sidebar: {
+      '/hq/': [
+        { text: 'Maverick HQ', items: [{ text: 'Tour', link: '/hq/' }, ...items('/hq', [['bots', 'Configure your bots']])] },
+        { text: 'Related', items: items('/lens', [['agents', 'Agents and trust'], ['security', 'Security model']]).concat([{ text: 'CLI reference', link: '/reference/cli' }]) }
+      ],
       '/lens/': [
         { text: 'Getting started', items: [{ text: 'Introduction', link: '/lens/' }, ...items('/lens', [['quick-start', 'Quick start'], ['interface', 'The interface']])] },
         { text: 'Workspace', items: items('/lens', [['inbox-and-tasks', 'Inbox and tasks'], ['task-page', 'The task page'], ['agents', 'Agents'], ['runs', 'Runs'], ['loops', 'Loops']]) },

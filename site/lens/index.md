@@ -48,6 +48,7 @@ The sidebar groups the views in four sections:
 ## Where to go next
 
 <div class="mv-cards">
+  <a href="../hq/"><b>Maverick HQ →</b><span>Another app: hire a team of AI bots and watch them work in parallel in one room.</span></a>
   <a href="./quick-start"><b>Quick start →</b><span>Start Lens, open the example project and take a five-minute tour.</span></a>
   <a href="./task-page"><b>The task page →</b><span>Move one change from PRD to pull request without leaving the browser.</span></a>
   <a href="./agents"><b>Agents →</b><span>Trust a provider, pick models per step and run headless agents safely.</span></a>

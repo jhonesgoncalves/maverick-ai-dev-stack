@@ -29,6 +29,8 @@ export function timeAgo(value) {
 }
 export const clock = value => value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
 export const pill = (text, tone = '') => `<span class="pill ${tone}">${esc(text)}</span>`;
+/** For a task shown from another git worktree: the pill that says which one. */
+export const worktreePill = task => (task?.worktree ? `<span class="pill info" title="${esc(`This task is read from the worktree at ${task.worktree.path}`)}">${icon('branch')}${esc(task.worktree.name)}</span>` : '');
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Where a task stands for a human: what needs them, what is moving, what can ship. */

@@ -136,6 +136,22 @@ Plain Markdown next to your code, reviewable in Git. No database, no server, no 
 
 [`examples/nestjs-orders-api/.maverick/tasks/add-cursor-pagination-orders-endpoint`](examples/nestjs-orders-api/.maverick/tasks/add-cursor-pagination-orders-endpoint) is a spec-driven task on a real NestJS API, planned in Brazilian Portuguese and built by headless Codex and Claude Code runs, one subtask at a time. Read the [PRD](examples/nestjs-orders-api/.maverick/tasks/add-cursor-pagination-orders-endpoint/PRD.md), the [behavioral spec](examples/nestjs-orders-api/.maverick/tasks/add-cursor-pagination-orders-endpoint/SPEC.md), the [evidence](examples/nestjs-orders-api/.maverick/tasks/add-cursor-pagination-orders-endpoint/EVIDENCE.md) and the [transcripts](examples/nestjs-orders-api/.maverick/tasks/add-cursor-pagination-orders-endpoint/runs), including the Antigravity run that hit its quota. Failures are evidence too.
 
+## Maverick HQ: your AI team in one room
+
+<p align="center">
+  <img src="site/public/screens/hq.png" alt="Maverick HQ: an isometric office drawn in ink where six AI bots work at their desks, with comic speech bubbles saying what each one is doing and a panel listing the team." width="100%">
+</p>
+
+```bash
+npx @maverick-ai/cli hq
+```
+
+Hire a team in one click, or describe the bot you need and choose its face. Give the lead a goal: it splits the work, the bots run in parallel on the AI tools you already use, a reviewer reads each change, and whoever needs a decision walks up to your desk. Every bot that edits works on a git branch of its own, and nothing reaches your files until you apply it.
+
+Done means done: HQ runs your project's checks on every change and sends failures back. You comment on the lines you want different, then apply, undo or open a pull request. A board holds your backlog and GitHub issues, and alerts reach your phone when a bot needs you.
+
+It is an app of its own: `maverick hq start` keeps bots and routines going with the browser closed. Try it for free first: in **rehearsal** the bots are simulated and nothing is spent. [Take the tour](https://jhonesgoncalves.github.io/maverick-ai-dev-stack/hq/).
+
 ## Maverick Lens: your delivery cockpit
 
 `maverick lens --open` turns the same files into a local web app. Nothing leaves your machine: it binds to loopback only, every write needs a per-process token, and the server makes no outbound requests.

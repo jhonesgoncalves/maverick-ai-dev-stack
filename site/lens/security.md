@@ -14,6 +14,7 @@ Lens runs a web server on your machine that can read your repository and start c
 | A request reads arbitrary files | Only task files by validated name, and only source files the analysis already knows |
 | A request runs arbitrary commands | Only a fixed list of Maverick commands with validated arguments |
 | An agent does more than you allowed | Trusted providers only, capped by `runtime.maxPermission`, checked before start |
+| A bot is talked into more than its job by a file or a colleague | Its own access is the limit, and a hand-over that could edit your project folder or has full access waits for your approval |
 | Project data leaves the machine | No telemetry, no outbound requests from the server or the page |
 
 ## Network exposure
@@ -38,6 +39,23 @@ The token changes every time Lens restarts; an old tab must be reloaded.
 - Every Markdown renderer escapes text first and then adds formatting, so HTML or script inside a PRD, a doc or a transcript is displayed as text.
 - Links in documents open only `http` and `https` URLs, in a new tab, without a referrer.
 - The page stores only your reviewer name and preferred editor in `localStorage`.
+
+## Maverick HQ {#the-hq}
+
+[Maverick HQ](../hq/index.md) is a separate local server with the same protections as Lens: loopback only, a token on every write and the same page policy. Its bots run through the same code as any other agent run: the trust list, the permission ceiling, hooks and transcripts all apply. On top of that:
+
+- A new bot **reads only** until you choose otherwise.
+- A bot never starts another one. It asks the office, which checks the limits on depth, jobs per mission, runs a day and bots at a time.
+- A bot that edits on a branch works in a git worktree under `~/.maverick/office/`. The worktree is removed when the run ends and the branch stays. Maverick never pushes it, and only you apply it.
+- Reviews and meetings always run read-only, whatever the bot's access is.
+- Checking a change runs your project's own commands on code a bot wrote, with your user account, as `maverick verify` does.
+- Nothing is pushed unless you press **Pull request** and confirm.
+- Attached files are served only as images or downloads, never as pages. SVG and HTML are refused.
+- Alerts go out only to an address you typed, over `https`, with the bot's name and the job's title. It is the only outbound request HQ makes by itself.
+- Issues from GitHub wait in the backlog and reach a bot marked as somebody else's words. A team from a file arrives off duty and reading only.
+- Jobs, notes, events and transcripts stay in `.maverick/office/state/`, which is git-ignored.
+
+Two things to keep in mind. A branch separates files, not permissions: a bot with full access can reach anything your user account can. And what a bot reads can influence it, including the notes it writes for itself, so look at a bot's notes now and then and keep unattended routines read-only.
 
 ## Reading files {#reading-files}
 

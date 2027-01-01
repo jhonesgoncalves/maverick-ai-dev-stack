@@ -262,7 +262,9 @@ async function lens(cwd, options = {}) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
     try { execFileSync(opener, process.platform === 'win32' ? ['/c', 'start', address] : [address], { stdio: 'ignore' }); } catch { if (options.debug) output('Could not open browser automatically.'); }
   }
-  const close = () => server.close(); process.once('SIGINT', close); process.once('SIGTERM', close);
+  // An open page keeps a stream alive, so its connections are ended too: one Ctrl+C is enough.
+  const close = () => { server.close(); server.closeAllConnections(); };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, close);
 }
 
 function info(options = {}) {

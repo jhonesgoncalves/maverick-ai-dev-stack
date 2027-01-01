@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 import {
   main
-} from "./chunk-SDJRYJJK.js";
-import "./chunk-G6S5MPEX.js";
-import "./chunk-7GBAVF4K.js";
-import "./chunk-UQQYTRC6.js";
-import "./chunk-YQGQVZYO.js";
-import "./chunk-7DKB632V.js";
+} from "./chunk-MJZJE3QF.js";
+import "./chunk-4XD2SDHZ.js";
+import "./chunk-V6CSKYJV.js";
+import "./chunk-RODFFZI3.js";
+import "./chunk-GVQ5XC7C.js";
+import "./chunk-2MD2KQHR.js";
 import "./chunk-CJM6UDEI.js";
-import "./chunk-WJQWR7TF.js";
-import "./chunk-BFNFWNXA.js";
+import "./chunk-E43JDYVF.js";
+import "./chunk-ATAGVRHD.js";
 import {
   colorEnabled,
   style
@@ -29,7 +29,7 @@ async function launcher() {
   const [{ default: React }, { render }, { HomeScreen }, { projectSnapshot }] = await Promise.all([
     import("react"),
     import("ink"),
-    import("./HomeScreen-AF7IUBNF.js"),
+    import("./HomeScreen-4ZIGPEJU.js"),
     import("./snapshot-7Z5HZSYI.js")
   ]);
   let chosen;

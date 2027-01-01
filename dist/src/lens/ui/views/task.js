@@ -1,4 +1,4 @@
-import { $, api, clock, copy, dialog, drawer, esc, icon, linkify, markdown, OUTCOME, pill, PLANNING, STAGE_LABEL, taskState, timeAgo, toast } from '../lib.js';
+import { $, api, clock, copy, dialog, drawer, esc, icon, linkify, markdown, OUTCOME, pill, PLANNING, STAGE_LABEL, taskState, timeAgo, toast, worktreePill } from '../lib.js';
 import { loadDetail, loadProject, render as renderApp, store } from '../app.js';
 import { fixWithAgent, startAgent } from './agents.js';
 
@@ -12,7 +12,13 @@ export const crumbs = ({ route }) => ['<a href="#/tasks">Tasks</a>', `<b>${esc(s
 export const loading = () => `<div class="page"><div class="skeleton" style="height:14px;width:280px"></div><div class="skeleton" style="height:28px;width:60%;margin:12px 0 24px"></div><div class="skeleton" style="height:22px"></div><div class="skeleton" style="height:320px;margin-top:24px"></div></div>`;
 
 /* ── Commands the page suggests ──────────────────────────────────── */
+// A task shown from another worktree is changed there, so the page offers the command to copy, not to run.
+const shell = path => (/^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`);
 function nextStep(t) {
+  const step = stepHere(t);
+  return t.worktree ? { text: step.text, link: step.link, command: `cd ${shell(t.worktree.path)} && ${step.command}`, label: 'Copy command', act: 'copy-cmd' } : step;
+}
+function stepHere(t) {
   const ready = t.subtasks.find(s => s.ready);
   if (PLANNING.includes(t.stage)) return { text: t.next, command: `maverick instructions ${t.id} ${t.stage}`, label: `Copy ${STAGE_LABEL[t.stage]} instructions`, act: 'copy-cmd' };
   if (t.stage === 'build' && ready) return { text: `Subtask ${ready.id} · ${ready.title} is ready to build.`, command: `maverick agent run ${t.id} --subtask ${ready.id}`, label: `Start subtask ${ready.id}`, act: 'start-subtask', id: ready.id };
@@ -65,7 +71,7 @@ function explainBack(t) {
   const state = t.explainBack;
   if (!state?.questions?.length) return '';
   return `<div class="section"><h4>Explain-back · ${state.questions.filter(item => item.answer).length}/${state.questions.length} answered <span class="faint" style="font-weight:400">· asked by ${esc(state.agent)}, never blocks</span></h4><div class="card">${state.questions.map(item => `<div class="card-body" style="border-top:1px solid var(--line-soft)"><p><b>${esc(item.id)}.</b> ${esc(item.question)}</p>${item.files.length ? `<div class="faint mono" style="font-size:12px">${item.files.map(esc).join(', ')}</div>` : ''}
-    ${item.answer ? `<p class="ok-text" style="margin-top:6px">${esc(item.answer.text)} <span class="faint">— ${esc(item.answer.by)}</span></p>` : `<textarea rows="2" maxlength="4000" data-explain="${esc(item.id)}" placeholder="Your answer, from what the change does" style="width:100%;margin-top:6px"></textarea><button class="btn sm" style="margin-top:6px" data-act="explain-answer" data-id="${esc(item.id)}">${icon('check')}Record answer</button>`}</div>`).join('')}</div></div>`;
+    ${item.answer ? `<p class="ok-text" style="margin-top:6px">${esc(item.answer.text)} <span class="faint">— ${esc(item.answer.by)}</span></p>` : t.worktree ? '' : `<textarea rows="2" maxlength="4000" data-explain="${esc(item.id)}" placeholder="Your answer, from what the change does" style="width:100%;margin-top:6px"></textarea><button class="btn sm" style="margin-top:6px" data-act="explain-answer" data-id="${esc(item.id)}">${icon('check')}Record answer</button>`}</div>`).join('')}</div></div>`;
 }
 
 function subtasks(t) {
@@ -85,8 +91,8 @@ function subtasks(t) {
     <div class="section"><h4>Subtasks · ${done}/${t.subtasks.length} done</h4><div class="card">${t.subtasks.map(s => `<div class="sub-row"><span class="num">${esc(s.id)}</span>
       <div style="min-width:0"><b>${esc(s.title)}</b><small>${[s.dependsOn.length ? `after ${s.dependsOn.join(', ')}` : 'no dependencies', s.criteria.length ? s.criteria.join(', ') : '', s.checklist.total ? `${s.checklist.done}/${s.checklist.total} steps` : '', s.files.slice(0, 3).join(', ')].filter(Boolean).map(esc).join(' · ')}</small></div>
       <div class="acts"><button class="btn sm ghost" data-act="open-artifact" data-file="subtasks/${esc(s.file)}" title="Read ${esc(s.file)}">${icon('file')}</button>
-        <select class="select" data-change="subtask-status" data-id="${esc(s.id)}" aria-label="Status of subtask ${esc(s.id)}">${t.statuses.map(o => `<option value="${o}" ${o === s.status ? 'selected' : ''}>${o}</option>`).join('')}</select>
-        ${s.ready ? `<button class="btn sm primary" data-act="start-subtask" data-id="${esc(s.id)}">${icon('play')}Start</button>` : ''}</div></div>`).join('')}</div></div>`;
+        ${t.worktree ? pill(label(s), tone(s)) : `<select class="select" data-change="subtask-status" data-id="${esc(s.id)}" aria-label="Status of subtask ${esc(s.id)}">${t.statuses.map(o => `<option value="${o}" ${o === s.status ? 'selected' : ''}>${o}</option>`).join('')}</select>
+        ${s.ready ? `<button class="btn sm primary" data-act="start-subtask" data-id="${esc(s.id)}">${icon('play')}Start</button>` : ''}`}</div></div>`).join('')}</div></div>`;
 }
 
 const NODE_TONE = { pass: 'ok', done: 'ok', approve: 'ok', yes: 'ok', refactor: 'ok', upheld: 'ok', fail: 'bad', reject: 'bad', 'rolled-back': 'bad', failed: 'bad', revise: 'bad', stalled: 'warn', pending: 'warn', 'needs-human': 'warn', skipped: 'faint' };
@@ -120,7 +126,7 @@ function gates(t, route) {
   const approvals = flow.gates.filter(g => g.type === 'approval' || (g.type === 'judge' && result(g)?.status === 'pending')), pending = approvals.filter(g => statusOf(g) !== 'pass');
   // While the flow waits on a human, the decision is the next step, so it comes before the gates.
   const waiting = flow.status === 'awaiting-approval';
-  const decision = pending.length ? `<form class="card" style="${waiting ? 'margin-bottom' : 'margin-top'}:16px" data-approval data-flow="${esc(flow.name)}"><div class="card-head"><h3>Record your decision</h3><span class="count">${pending.map(g => esc(g.id)).join(', ')}</span></div><div class="approve-box">
+  const decision = pending.length && !t.worktree ? `<form class="card" style="${waiting ? 'margin-bottom' : 'margin-top'}:16px" data-approval data-flow="${esc(flow.name)}"><div class="card-head"><h3>Record your decision</h3><span class="count">${pending.map(g => esc(g.id)).join(', ')}</span></div><div class="approve-box">
       ${pending.length > 1 ? `<label for="ap-gate">Gate</label><select class="select" id="ap-gate" name="gate" style="height:34px">${pending.map(g => `<option value="${esc(g.id)}">${esc(g.id)}</option>`).join('')}</select>` : `<input type="hidden" name="gate" value="${esc(pending[0].id)}">`}
       <p class="muted" style="margin:0">${esc(pending[0].prompt || (pending[0].type === 'judge' ? `The judges could not decide (${result(pending[0])?.summary || 'no verdict'}). Your decision applies to this exact change.` : ''))}</p>
       <label for="ap-by">Reviewed by</label><input id="ap-by" name="by" value="${esc(reviewer())}" autocomplete="name" required placeholder="Your name">
@@ -132,7 +138,7 @@ function gates(t, route) {
       ${pill(label, tone)}
       <small class="muted mono" style="font-size:11.5px">${last ? `iteration ${last.iteration}/${flow.contract.iterationCap} · ${esc(timeAgo(last.at))}` : 'never run'}</small>
       ${flow.history.length ? `<span class="history" title="Last runs">${flow.history.map(h => `<i class="${(OUTCOME[h.outcome] || [''])[0]}" title="${esc(h.outcome)} · ${esc(clock(h.at))}"></i>`).join('')}</span>` : ''}
-      <span style="margin-left:auto;display:flex;gap:12px;align-items:center">${approvals.length ? `<label class="switch" title="When every blocking check passes, ${esc(flow.name)} approves its pending approval gates itself, for every task in this repository"><input type="checkbox" data-change="auto-approve" data-flow="${esc(flow.name)}" ${flow.autoApprove ? 'checked' : ''}><i aria-hidden="true"></i><span>Auto-approve</span></label>` : ''}${flow.status === 'revise' ? `<button class="btn sm" data-act="fix-agent" data-flow="${esc(flow.name)}">${icon('agent')}Fix with agent</button>` : ''}${terminal ? `<button class="btn sm" data-act="run-flow" data-flow="${esc(flow.name)}" data-reset="1">${icon('undo')}Reset and run</button>` : `<button class="btn sm primary" data-act="run-flow" data-flow="${esc(flow.name)}">${icon('play')}Run ${esc(flow.name)}</button>`}</span></div>
+      <span style="margin-left:auto;display:flex;gap:12px;align-items:center${t.worktree ? ';display:none' : ''}">${approvals.length ? `<label class="switch" title="When every blocking check passes, ${esc(flow.name)} approves its pending approval gates itself, for every task in this repository"><input type="checkbox" data-change="auto-approve" data-flow="${esc(flow.name)}" ${flow.autoApprove ? 'checked' : ''}><i aria-hidden="true"></i><span>Auto-approve</span></label>` : ''}${flow.status === 'revise' ? `<button class="btn sm" data-act="fix-agent" data-flow="${esc(flow.name)}">${icon('agent')}Fix with agent</button>` : ''}${terminal ? `<button class="btn sm" data-act="run-flow" data-flow="${esc(flow.name)}" data-reset="1">${icon('undo')}Reset and run</button>` : `<button class="btn sm primary" data-act="run-flow" data-flow="${esc(flow.name)}">${icon('play')}Run ${esc(flow.name)}</button>`}</span></div>
     <div style="padding:10px 16px;border-bottom:1px solid var(--line-soft);color:var(--muted);font-size:12.5px">${esc(flow.contract.goal.replace(/\{\{\s*task\s*\}\}/g, t.id))}</div>
     ${flow.graph ? flowGraph(flow.graph, last) : ''}
     ${flow.gates.map(g => { const r = result(g), st = statusOf(g), approval = g.type === 'approval' ? flow.approvals[g.id] : null; return `<div class="gate"><span class="mark ${st === 'idle' || st === 'skipped' ? 'pending' : st}">${icon(mark[st])}</span>
@@ -169,7 +175,8 @@ export async function render(ctx) {
   const counts = { subtasks: t.subtasks.length, gates: t.flows.length, artifacts: t.artifacts.length };
   const body = tab === 'subtasks' ? subtasks(t) : tab === 'gates' ? gates(t, route) : tab === 'artifacts' ? artifacts(t, route) : tab === 'activity' ? activity(t) : overview(t);
   return `<div class="page"><div class="detail"><div style="min-width:0">
-    <div class="task-head"><div class="ids"><span>${esc(t.id)}</span><span class="faint">·</span>${pill(t.workflow)}${pill(state.state === 'attention' ? state.reason : STAGE_LABEL[t.stage] || t.stage, state.tone)}</div><h1>${esc(t.title)}</h1></div>
+    <div class="task-head"><div class="ids"><span>${esc(t.id)}</span><span class="faint">·</span>${pill(t.workflow)}${pill(state.state === 'attention' ? state.reason : STAGE_LABEL[t.stage] || t.stage, state.tone)}${worktreePill(t)}</div><h1>${esc(t.title)}</h1></div>
+    ${t.worktree ? `<div class="banner info">${icon('branch')}<div>This task is being worked on in the <b>${esc(t.worktree.name)}</b> worktree, so this page shows that copy and cannot change it. Run Maverick in <code>${esc(t.worktree.path)}</code>.</div></div>` : ''}
     <div class="stepper" aria-label="Workflow stages">${t.stages.map((s, i) => { const st = i < idx || t.stage === 'done' ? 'done' : i === idx ? 'cur' : ''; return `<div class="step ${st}" title="${esc(STAGE_LABEL[s] || s)}${st === 'cur' ? ' (current)' : ''}"><span>${st === 'done' ? icon('check') : ''}${esc(STAGE_LABEL[s] || s)}</span><i></i></div>`; }).join('')}</div>
     <nav class="tabs" aria-label="Task sections">${TABS.map(([k, l]) => `<a href="#/tasks/${q(t.id)}/${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${l}${counts[k] !== undefined ? `<em>${counts[k]}</em>` : ''}</a>`).join('')}</nav>
     ${body}
@@ -189,12 +196,12 @@ export async function render(ctx) {
       ${t.done ? `<dt>Finished</dt><dd class="mono muted" style="font-size:12px" title="${esc(t.done.note || '')}">${esc(new Date(t.done.at).toLocaleDateString())} · ${esc(t.done.by)}</dd>` : ''}
       ${t.created ? `<dt>Created</dt><dd class="mono muted" style="font-size:12px">${esc(new Date(t.created).toLocaleDateString())}</dd>` : ''}
       <dt>Updated</dt><dd class="mono muted" style="font-size:12px">${esc(timeAgo(summary.updated))}</dd></dl></section>
-    <section class="card"><div class="card-head"><h3>Run</h3><span class="count">maverick</span></div><div class="card-body" style="display:grid;gap:2px;padding:8px">
+    ${t.worktree ? `<section class="card"><div class="card-head"><h3>Worktree</h3></div><dl class="props"><dt>Branch</dt><dd class="mono" style="font-size:12px;word-break:break-all">${esc(t.worktree.branch || 'detached')}</dd><dt>Folder</dt><dd class="mono muted" style="font-size:12px;word-break:break-all">${esc(t.worktree.path)}</dd></dl><div class="card-body" style="padding:8px"><button class="btn ghost" style="width:100%;justify-content:flex-start" data-act="copy-cmd" data-cmd="${esc(t.worktree.path)}">${icon('copy')}Copy folder path</button></div></section>` : `<section class="card"><div class="card-head"><h3>Run</h3><span class="count">maverick</span></div><div class="card-body" style="display:grid;gap:2px;padding:8px">
       <button class="btn ghost" style="justify-content:flex-start" data-act="run-agent">${icon('agent')}Run an agent<span class="mono faint" style="margin-left:auto;font-size:11px">agent run</span></button>
       ${[['check', 'Validate artifacts', 'validate'], ['shield', 'Verify', 'verify'], ['search', 'Scope guard', 'guard'], ['alert', 'Security scan', 'security'], ['puzzle', 'Dependencies', 'deps'], ['file', 'Review diff', 'review'], ['bolt', 'Readiness', 'readiness'], ['branch', 'Checkpoint', 'checkpoint'], ['file', 'Draft pull request', 'pr']].map(([ic, l, c]) => `<button class="btn ghost" style="justify-content:flex-start" data-act="run" data-action="${c}">${icon(ic)}${l}<span class="mono faint" style="margin-left:auto;font-size:11px">${c}</span></button>`).join('')}
       <button class="btn ghost" style="justify-content:flex-start" data-act="run-flow" data-flow="pr">${icon('pr')}Open pull request<span class="mono faint" style="margin-left:auto;font-size:11px">flow run pr</span></button>
       ${t.stage === 'done' ? `<button class="btn ghost" style="justify-content:flex-start" data-act="reopen">${icon('undo')}Reopen task<span class="mono faint" style="margin-left:auto;font-size:11px">reopen</span></button>` : `<button class="btn ghost" style="justify-content:flex-start" data-act="finish">${icon('check')}Finish task<span class="mono faint" style="margin-left:auto;font-size:11px">done</span></button>`}
-    </div></section>
+    </div></section>`}
   </aside></div></div>`;
 }
 

@@ -10,6 +10,8 @@ import { clearTimeout, setTimeout } from 'node:timers';
 export function runProcess({ bin, args = [], cwd, input, env, timeoutMs = 0, signal, onLine = () => {}, onStderr = () => {} }) {
   return new Promise(resolve => {
     const started = Date.now();
+    // Stopped before it started: an abort listener added now would never fire.
+    if (signal?.aborted) { resolve({ code: null, signal: null, timedOut: false, aborted: true, stderr: '', durationMs: 0 }); return; }
     let child;
     try { child = spawn(bin, args, { cwd, env: env || process.env, shell: false, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }); } catch (error) {
       resolve({ code: null, signal: null, timedOut: false, aborted: false, error: error.message, stderr: '', durationMs: 0 });

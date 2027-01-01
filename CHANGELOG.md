@@ -4,6 +4,26 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 
 ## [Unreleased]
 
+### Added: Maverick HQ, an office where your AI bots work in parallel
+- `maverick hq` opens an app of its own: an isometric office drawn in ink, with a named room for each part of the team, a café, a meeting table and your desk. `maverick hq start|stop|status` runs it in the background, so bots and routines go on with the terminal and the browser closed. Several projects can have theirs open at once. Lens has a page that starts and opens it.
+- Bots are configurable AI workers: a role, instructions, an engine (any provider Maverick knows, with its model and reasoning), an access level, a face, a room, a reviewer, routines and notes. Hire one of 14 roles, one of 5 teams, or describe the bot in a sentence and check the draft.
+- Bots run in parallel through the existing agent runtime, with the same trust list, permission ceiling, hooks and transcripts. A lead splits a goal into jobs, in order where they depend on each other; results come back to it; a reviewer approves a change or sends it back. Meetings of 2 to 6 bots end in minutes with suggested jobs.
+- A bot that edits works on a git branch of its own by default. **Apply** puts the change in the working copy as uncommitted edits, all or nothing.
+- The room shows only what really happened: speech bubbles with the work going on, someone walking over to hand work on, paper planes for results, and bots with a question or an approval queueing at your desk. Four rooms, movable desks, a replay of any of the last 30 days, and photos and short videos in social formats.
+- **Done means the checks pass**: HQ runs the project's checks on a bot's work and sends failures back with their output. What already failed before the change is told apart.
+- **Read and comment**: click lines of a change, collect comments and send them in one round. Undo an applied change, drop the last round, or open a pull request.
+- **Board** with a backlog, GitHub issues as cards, and **missions**: saved requests with blanks to fill in. Attach images, PDFs and text files to any job.
+- **Alerts** on your computer, and to ntfy, Slack, Discord or Teams, when a bot needs you and nobody is looking.
+- **Numbers** by day and by bot, a run limit per bot, search and commands on ⌘K, finished runs step by step, project skills per bot, routines on new commits, and teams shared as a file.
+- When an AI reaches the limit of your plan, its jobs wait for it instead of failing.
+- Limits on bots at a time, runs a day, daily budget, minutes per run, review rounds and depth. Pause, stop all, and a restart that never resumes spending on its own. In **rehearsal** the whole office runs with simulated bots, at no cost.
+- The team lives in `.maverick/office/` as Markdown files to commit; jobs, notes and transcripts stay in its git-ignored `state/`.
+- New documentation: [Maverick HQ](site/hq/index.md) and [Configure your bots](site/hq/bots.md).
+
+### Fixed
+- Ctrl+C closes Lens at once, even with a page open.
+- An agent run stopped before its process started no longer runs anyway.
+
 ### Added: Lens shows tasks from other git worktrees
 - A task planned in one checkout and built in a git worktree of its own used to look stuck in Lens: the checkout Lens runs in still had the task files as planned. Lens now reads the task folders of every worktree of the repository and shows each task from the copy that is furthest along (later stage, then more finished subtasks), with a tag naming the worktree. Tasks that only a worktree has are listed too.
 - A task shown from another worktree is read-only in Lens: the task page copies the command to run there, and requests that would change the task answer `409`. A tie keeps the local copy, a task finished locally stays finished, and a merged worktree with no uncommitted task changes is ignored.

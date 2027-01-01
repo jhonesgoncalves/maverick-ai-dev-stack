@@ -4,7 +4,8 @@ import { loadFlows, findFlow } from '../flows/model.js';
 import { autoApproves, readState, runFlow } from '../flows/engine.js';
 import { taskStage } from '../core/pipeline.js';
 import { acIds, pathReferences } from '../core/quality.js';
-import { getTask, listTasks } from '../core/tasks.js';
+import { getTask, listTasks, taskMeta } from '../core/tasks.js';
+import { requirePreset } from '../core/presets.js';
 import { loadConfig } from '../core/config.js';
 import { captureOutput, sectionBody } from '../core/util.js';
 import { loadGraph, STATUSES } from '../subtasks/graph.js';
@@ -73,9 +74,17 @@ function activityOf(flows, artifacts, meta = {}) {
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
 }
 
+/** The task's folder, workflow and metadata: in this checkout, or in the worktree (`home`) Lens shows it from. */
+async function locate(cwd, slug, home) {
+  requireSlug(slug);
+  if (!home) return getTask(cwd, slug);
+  const meta = { idea: slug.replace(/-/g, ' '), ...await taskMeta(home.dir) };
+  return { dir: home.dir, meta, preset: requirePreset(meta.workflow || 'standard') };
+}
+
 /** Everything the task page shows, read from the task directory. */
-export async function taskDetail(cwd, slug) {
-  const { dir, preset, meta } = await getTask(cwd, requireSlug(slug));
+export async function taskDetail(cwd, slug, home) {
+  const { dir, preset, meta } = await locate(cwd, slug, home);
   const status = await taskStage(dir, preset, slug);
   const [graph, artifacts, flows] = await Promise.all([loadGraph(dir), artifactList(dir), taskFlows(cwd, dir, preset, status.stage)]);
   const [prd, spec, techspec] = await Promise.all(['PRD.md', 'SPEC.md', 'TECHSPEC.md'].map(file => read(join(dir, file))));
@@ -93,6 +102,7 @@ export async function taskDetail(cwd, slug) {
     criteria, subtasks, subtaskProblems: graph.problems, statuses: STATUSES, artifacts, flows,
     evidence: artifacts.some(item => item.file === 'EVIDENCE.md'), activity: activityOf(flows, artifacts, meta),
     pullRequest: meta.pullRequest || null, done: meta.done || null,
+    worktree: home ? { name: home.name, branch: home.branch, path: home.path } : null,
     // The review: the proof tree per criterion (maverick attention) and the explain-back questions.
     proofTree: await readFile(join(dir, 'review-budget.json'), 'utf8').then(JSON.parse).catch(() => null),
     explainBack: await readExplainBack(dir)
@@ -100,8 +110,8 @@ export async function taskDetail(cwd, slug) {
 }
 
 /** One task file, only from inside the task directory. */
-export async function taskArtifact(cwd, slug, file) {
-  const { dir } = await getTask(cwd, requireSlug(slug));
+export async function taskArtifact(cwd, slug, file, home) {
+  const { dir } = await locate(cwd, slug, home);
   const name = String(file || '');
   if (!/^(?:subtasks\/)?[\w.-]+\.md$/.test(name) || name.includes('..')) throw Object.assign(new Error('Unknown artifact.'), { status: 400 });
   const text = await readFile(join(dir, name), 'utf8').catch(() => null);

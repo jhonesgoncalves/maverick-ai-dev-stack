@@ -15,7 +15,9 @@ const short = (value, size = 80) => { const text = typeof value === 'string' ? v
 const GIT_READ = ['git status', 'git diff', 'git log', 'git show'];
 const editCommands = commands => [...new Set([...commands.map(item => item.command), ...GIT_READ])];
 
-const toolDetail = input => short(input?.file_path || input?.path || input?.command || input?.pattern || input?.url || input?.description || '');
+// A long path keeps its end: the file matters more than the folders above it.
+const tail = path => (typeof path === 'string' && path.length > 80 ? `…${path.slice(-79)}` : path);
+const toolDetail = input => short(tail(input?.file_path || input?.path) || input?.command || input?.pattern || input?.url || input?.description || '');
 
 const count = (raw, ...keys) => { for (const key of keys) { const value = Number(raw?.[key]); if (Number.isFinite(value) && value >= 0) return value; } return 0; };
 

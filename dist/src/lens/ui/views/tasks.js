@@ -1,4 +1,4 @@
-import { $, api, closeOverlays, esc, icon, LANES, pill, ring, STAGE_LABEL, STATE, stagesMini, taskState, timeAgo, toast } from '../lib.js';
+import { $, api, closeOverlays, esc, icon, LANES, pill, ring, STAGE_LABEL, STATE, stagesMini, taskState, timeAgo, toast, worktreePill } from '../lib.js';
 import { loadProject, store } from '../app.js';
 
 const ui = { query: '', filter: 'all', layout: 'list', sort: 'recent' };
@@ -12,7 +12,7 @@ function rows(list) {
     const s = taskState(t), sub = t.subtasks || {};
     return `<div class="task-row" data-go="#/tasks/${encodeURIComponent(t.id)}" tabindex="0" role="link" aria-label="${esc(t.title)}">
       ${ring(t)}
-      <div class="title"><b>${esc(t.title)}</b><small><span>${esc(t.id)}</span><span>·</span><span>${esc(t.preset)}</span>${sub.total ? `<span>·</span><span>${sub.done}/${sub.total} subtasks</span>` : ''}</small></div>
+      <div class="title"><b>${esc(t.title)}</b><small><span>${esc(t.id)}</span><span>·</span><span>${esc(t.preset)}</span>${sub.total ? `<span>·</span><span>${sub.done}/${sub.total} subtasks</span>` : ''}${worktreePill(t)}</small></div>
       <div class="c-stage">${stagesMini(t)}<small class="muted" style="font-size:11.5px">${esc(STAGE_LABEL[t.stage] || t.stage)}</small></div>
       <div class="c-state"><span class="pill ${s.tone}" title="${esc(s.reason)}">${esc(s.state === 'attention' ? (s.kind === 'approval' ? 'Approve' : 'Fix') : STATE[s.state][1])}</span></div>
       <div class="c-upd muted mono" style="font-size:11.5px">${esc(timeAgo(t.updated))}</div>
@@ -26,7 +26,7 @@ function board(list) {
     return `<div class="col"><div class="col-head"><span class="dot ${lane.tone}"></span>${lane.label}<em>${col.length}</em></div><div class="col-body">${col.map(t => {
       const s = taskState(t), sub = t.subtasks || {};
       return `<div class="kcard" data-go="#/tasks/${encodeURIComponent(t.id)}" tabindex="0" role="link"><b>${esc(t.title)}</b>
-        <div class="meta">${lane.id === 'plan' || lane.id === 'verify' ? pill(STAGE_LABEL[t.stage] || t.stage, 'info') : ''}${s.state === 'attention' ? pill(s.kind === 'approval' ? 'approve' : 'fix', s.tone) : ''}<span class="pill">${esc(t.preset)}</span></div>
+        <div class="meta">${lane.id === 'plan' || lane.id === 'verify' ? pill(STAGE_LABEL[t.stage] || t.stage, 'info') : ''}${s.state === 'attention' ? pill(s.kind === 'approval' ? 'approve' : 'fix', s.tone) : ''}<span class="pill">${esc(t.preset)}</span>${worktreePill(t)}</div>
         <div class="foot">${sub.total ? `${icon('tasks')}${sub.done}/${sub.total}` : ''}<span style="margin-left:auto">${esc(timeAgo(t.updated))}</span></div></div>`;
     }).join('') || '<div class="faint" style="padding:8px 4px;font-size:12px">Nothing here</div>'}</div></div>`;
   }).join('')}</div>`;

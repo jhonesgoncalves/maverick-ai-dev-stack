@@ -14,6 +14,7 @@ import { main } from '../cli.js';
 import { allRuns, exclusive, requireSlug, runAction, setAutoApprove, taskArtifact, taskDetail } from './api.js';
 import { createAgentHub } from './agents.js';
 import { createLoopHub } from './loops.js';
+import { hqStatus, openHq } from './hq.js';
 import { answerExplainBack } from '../proof/explain.js';
 import { capabilities, capability, changeCapabilities, changeSettings, settings } from './system.js';
 import { decisionDashboard, holdoutDashboard } from './decide.js';
@@ -31,10 +32,11 @@ function json(res, status, body) { res.writeHead(status, { 'content-type': 'appl
 const hostOf = value => String(value || '').replace(/:\d+$/, '').toLowerCase();
 
 // Folders the analysis skips cannot change the index, nor can other checkouts kept under a dot
-// folder (.claude/worktrees): builds and agents write there all the time. The rest of .maverick counts.
+// folder (.claude/worktrees): builds and agents write there all the time. The office keeps its own
+// state and streams it. The rest of .maverick counts.
 const unwatched = name => {
   const parts = String(name).split(/[\\/]/);
-  return parts.some((part, at) => (part === '.maverick' ? parts[at + 1] === 'cache' : IGNORED_DIRS.has(part)) || (part === 'worktrees' && at > 0 && parts[at - 1].startsWith('.')));
+  return parts.some((part, at) => (part === '.maverick' ? ['cache', 'office'].includes(parts[at + 1]) : IGNORED_DIRS.has(part)) || (part === 'worktrees' && at > 0 && parts[at - 1].startsWith('.')));
 };
 const SETTLE_MS = 300, MAX_PAUSE_MS = 30000;
 
@@ -123,6 +125,8 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
       if (url.pathname === '/api/agents/models') return json(res, 200, await agents.models(url.searchParams.get('provider')));
       if (url.pathname === '/api/agents/stage' && req.method === 'POST') { const result = await agents.setStage(await requestBody(req)); await refresh(); return json(res, 200, result); }
       if (url.pathname === '/api/agents/trust' && req.method === 'POST') { const result = await agents.trust(await requestBody(req)); await refresh(); return json(res, 200, result); }
+      if (url.pathname === '/api/hq' && req.method === 'GET') return json(res, 200, await hqStatus(cwd));
+      if (url.pathname === '/api/hq/open' && req.method === 'POST') return json(res, 200, await openHq(cwd));
       if (url.pathname === '/api/loops' && req.method === 'GET') return json(res, 200, await loops.list());
       if (url.pathname === '/api/loop' && req.method === 'GET') return json(res, 200, await loops.detail(url.searchParams.get('task'), url.searchParams.get('id')));
       if (url.pathname === '/api/loop/replay' && req.method === 'GET') return json(res, 200, await loops.replay(url.searchParams.get('task'), url.searchParams.get('id'), url.searchParams.getAll('set')));
@@ -164,11 +168,11 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
       if (url.pathname === '/api/task-flow/run' && req.method === 'POST') {
         const body = await requestBody(req), task = String(body.task || ''), name = String(body.flow || 'ship');
         if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(task)) return json(res, 400, { error: 'A valid task id is required.' });
+        local(task);
         const [flow, item] = await Promise.all([findFlow(cwd, name), getTask(cwd, task)]);
         const invoke = async argv => main(argv, cwd);
         const result = await exclusive(() => runFlow({ cwd, task, taskDir: item.dir, invoke }, flow, { reset: Boolean(body.reset), autoApprove: body.autoApprove === true }));
         await refresh();
-        local(task);
         return json(res, 200, { flow: flow.name, task, run: result.run, next: result.next, notes: result.notes });
       }
       if (url.pathname === '/api/task-flow/auto-approve' && req.method === 'POST') { const result = await setAutoApprove(cwd, main, await requestBody(req)); await refresh(); return json(res, 200, result); }
@@ -176,11 +180,11 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
         const body = await requestBody(req), task = String(body.task || ''), name = String(body.flow || 'ship'), gateId = String(body.gate || ''), decision = body.decision === 'reject' ? 'reject' : 'approve';
         if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(task)) return json(res, 400, { error: 'A valid task id is required.' });
         if (decision === 'reject' && (typeof body.reason !== 'string' || !body.reason.trim())) return json(res, 400, { error: 'A rejection needs a reason.' });
+        local(task);
         const [flow, item] = await Promise.all([findFlow(cwd, name), getTask(cwd, task)]);
         if (!flow.gates.some(candidate => candidate.id === gateId && ['approval', 'judge'].includes(candidate.type))) return json(res, 404, { error: 'Approval gate not found.' });
         const by = typeof body.by === 'string' && body.by.trim().slice(0, 80) || 'human', reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 500) : undefined;
         const invoke = async argv => main(argv, cwd);
-        local(task);
         const { approval, run, next } = await exclusive(() => recordApproval({ cwd, task, taskDir: item.dir, invoke }, flow, gateId, { decision, by, reason }));
         await refresh();
         return json(res, 200, { approval, outcome: run?.outcome || null, next });

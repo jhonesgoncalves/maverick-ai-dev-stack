@@ -400,6 +400,9 @@ kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px solid var(-
 .link:hover { text-decoration: underline; }
 .banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: var(--r); border: 1px solid rgba(239,83,80,.35); background: var(--bad-soft); color: #ffc2c0; margin-bottom: 16px; }
 .banner.warn { border-color: rgba(246,173,85,.35); background: var(--warn-soft); color: #fbd9ad; }
+.banner.info { border-color: rgba(138,164,200,.28); background: var(--info-soft); color: #b7c8e2; }
+.banner.info code { word-break: break-all; }
+.pill .i { width: 11px; height: 11px; }
 .skeleton { background: linear-gradient(90deg, var(--panel-2) 0, var(--panel-3) 50%, var(--panel-2) 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; border-radius: var(--r); }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .sk-line { height: 12px; margin: 10px 0; }
