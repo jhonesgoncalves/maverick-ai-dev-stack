@@ -2,7 +2,7 @@
 
 <p class="mv-kicker">DRAW THE WORK ONCE, LET IT RUN</p>
 
-A flow is a drawing of how work goes: who does what, what happens next, and when to ask you. You build it on a sheet of paper with steps and lines, press **Run**, and watch each step light up. Give its start an hour or an event and it becomes a routine.
+A flow is a drawing of how work goes: who does what, what happens next, and when to ask you. You build it on a canvas with steps and lines, press **Run**, and watch each step light up. Give its start an hour or an event and it becomes a routine.
 
 <LensShot src="hq-flow" caption="From bug to fix: one bot works, another checks, and nothing enters your project before you answer." />
 
@@ -11,7 +11,7 @@ A flow is a drawing of how work goes: who does what, what happens next, and when
 1. Open the HQ and press **Flows**.
 2. Pick one from the library, such as **From bug to fix**. It opens with your own bots already in place.
 3. Press **Run** and say what is broken.
-4. Follow the lines. When the flow asks **Take it?**, answer in the yellow box. You can close everything and answer tomorrow.
+4. Follow the lines. When the flow asks **Take it?**, answer in the box at the bottom. You can close everything and answer tomorrow.
 
 In [rehearsal](./index.md#your-first-team-in-two-minutes) the whole flow runs with simulated bots, and no step that reaches outside really does.
 
@@ -25,9 +25,9 @@ In [rehearsal](./index.md#your-first-team-in-two-minutes) the whole flow runs wi
 
 | You want to | Do this |
 |---|---|
-| Add a step | Press the **+** on the edge of a step, press **N**, or double-click the paper |
+| Add a step | Press the **+** on the edge of a step, press **N**, or double-click the canvas |
 | Join two steps | Drag from the **+** of one to the other |
-| Add a step at a chosen place | Drag from the **+** and let go on empty paper |
+| Add a step at a chosen place | Drag from the **+** and let go on empty canvas |
 | Put a step between two others | Point at the line and press the **+** in its middle |
 | Move several steps | Hold Shift and drag around them, then drag one |
 | Clean up | Press **T**. HQ places the steps in order |

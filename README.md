@@ -139,7 +139,7 @@ Plain Markdown next to your code, reviewable in Git. No database, no server, no 
 ## Maverick HQ: your AI team in one room
 
 <p align="center">
-  <img src="site/public/screens/hq.png" alt="Maverick HQ: an isometric office drawn in ink where six AI bots work at their desks, with comic speech bubbles saying what each one is doing and a panel listing the team." width="100%">
+  <img src="site/public/screens/hq.png" alt="Maverick HQ: an isometric office in black and orange where six AI bots work at their desks, with comic speech bubbles saying what each one is doing and a panel listing the team." width="100%">
 </p>
 
 ```bash
@@ -153,7 +153,7 @@ Done means done: HQ runs your project's checks on every change and sends failure
 **Flows** turn work that repeats into a drawing: a bot looks, a condition decides, another bot fixes, you approve. Start one by hand, on a schedule, on a commit or from Telegram, and send the result to Slack, GitHub and others.
 
 <p align="center">
-  <img src="site/public/screens/hq-flow.png" alt="The flow builder of Maverick HQ: steps drawn in ink and joined by lines, with the faces of the bots that do them and a panel to configure the chosen step." width="100%">
+  <img src="site/public/screens/hq-flow.png" alt="The flow builder of Maverick HQ: steps joined by lines on a dark canvas, with the faces of the bots that do them and a panel to configure the chosen step." width="100%">
 </p>
 
 It is an app of its own: `maverick hq start` keeps bots and routines going with the browser closed. Try it for free first: in **rehearsal** the bots are simulated and nothing is spent. [Take the tour](https://jhonesgoncalves.github.io/maverick-ai-dev-stack/hq/).

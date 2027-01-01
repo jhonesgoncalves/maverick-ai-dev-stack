@@ -1,6 +1,6 @@
 import {
   guardAgentRun
-} from "./chunk-YQ6266OF.js";
+} from "./chunk-P253EVBX.js";
 import {
   allBlockingPass,
   checkBudget,
@@ -27,7 +27,7 @@ import {
   tokens,
   verifyLoop,
   wouldExceed
-} from "./chunk-S2MUZXUL.js";
+} from "./chunk-CHXME3VB.js";
 import {
   DECIDED_APART,
   HEALTH_RULES,
@@ -132,7 +132,7 @@ import {
   writeEvidence,
   writeSealed,
   writeVaultFile
-} from "./chunk-C7EVUOWF.js";
+} from "./chunk-3GANE45I.js";
 import {
   LOOP_DEFAULTS,
   gateIssues,
@@ -1263,7 +1263,7 @@ import { parse, stringify } from "yaml";
 // src/office/model.js
 import { z as z2 } from "zod";
 var ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
-var THEMES = ["paper", "sunset", "night", "blueprint"];
+var THEMES = ["maverick", "daylight", "sunset", "night", "blueprint"];
 var WORKSPACES = ["branch", "project"];
 var KINDS = ["person", "robot"];
 var SKINS = ["#FFE0C7", "#F6C79D", "#DFA06E", "#B97845", "#8A5530", "#5B3620"];
@@ -1301,7 +1301,8 @@ var botSchema = z2.object({
 var settingsSchema = z2.object({
   version: z2.literal(1).default(1),
   name: line(28).default("Maverick HQ"),
-  theme: z2.enum(THEMES).default("paper"),
+  // The first version called its only light room "paper" and wrote it for everyone: that was not a choice.
+  theme: z2.preprocess((value) => value === "paper" ? "maverick" : value, z2.enum(THEMES)).default("maverick"),
   // `auto`: live once a provider is trusted and installed, rehearsal until then.
   mode: z2.enum(["auto", "live", "rehearsal"]).default("auto"),
   concurrency: z2.number().int().min(1).max(LIMITS.maxConcurrency).default(3),
@@ -4267,7 +4268,7 @@ ${flow.gates.map((gate) => `  ${gate.id.padEnd(14)}${gate.type}${gate.run ? `:${
   }
   if (action === "run") {
     const [name, slug] = args, flow = await findFlow(cwd, name), { dir } = await getTask(cwd, slug), config = await loadConfig(cwd);
-    const invoke = async (argv) => (await import("./cli-N5YQ7YIF.js")).main(argv, cwd);
+    const invoke = async (argv) => (await import("./cli-YE7OSE2L.js")).main(argv, cwd);
     const agentRuns = [];
     const autoApprove2 = Boolean(options.autoApprove);
     const reportDir = options.agent && (config.loop?.feedback || "criteria") !== "detailed" ? homePath(cwd, "reports", slug, "flows") : void 0;
@@ -4338,7 +4339,7 @@ The agent stopped: ${status4}. ${agent.result.summary}`);
   if (action === "approve") {
     const [name, slug, gateId] = args, flow = await findFlow(cwd, name), { dir } = await getTask(cwd, slug);
     if (options.reject && (!options.reason || options.reason === true)) throw new Error('explain the rejection with --reason "..."');
-    const invoke = async (argv) => (await import("./cli-N5YQ7YIF.js")).main(argv, cwd);
+    const invoke = async (argv) => (await import("./cli-YE7OSE2L.js")).main(argv, cwd);
     const { approval, run: run3, next } = await recordApproval({ cwd, task: slug, taskDir: dir, invoke }, flow, gateId, { decision: options.reject ? "reject" : "approve", by: typeof options.by === "string" ? options.by : process.env.USER || "human", ...typeof options.reason === "string" && { reason: options.reason } });
     if (options.json) return output(JSON.stringify({ ...approval, outcome: run3?.outcome || null }));
     return output(`${brand()} / FLOW APPROVAL
@@ -4895,7 +4896,7 @@ async function auditCommand(cwd, options = {}) {
   if (options.failOn && findings.some((item) => rank[item.severity] <= (rank[options.failOn] ?? -1))) process.exitCode = 1;
 }
 async function mcpCommand(cwd) {
-  const { serveMcp } = await import("./server-ZCGMPIVB.js");
+  const { serveMcp } = await import("./server-75CPXT27.js");
   process.stderr.write(`maverick mcp: serving read-only project intelligence for ${cwd} over stdio
 `);
   await serveMcp({ cwd });
@@ -5262,7 +5263,7 @@ async function runWorkGraph({ cwd, task, options = {}, emit = () => {
   let previous = null;
   const measure = async () => {
     const copy = await seedWorktree(cwd, integration, taskDir);
-    const invoke = async (argv) => (await import("./cli-N5YQ7YIF.js")).main(argv, integration);
+    const invoke = async (argv) => (await import("./cli-YE7OSE2L.js")).main(argv, integration);
     const context = { cwd: integration, task, taskDir: copy, invoke, flow: flow.name, against: base.commit, timeoutMs: (config.loop?.gateTimeoutMinutes || 20) * 6e4 };
     const results = [];
     for (const gate of oracle) results.push(await evaluateGate(context, gate, {}, results));
@@ -6084,7 +6085,7 @@ ${fixes.map((fix) => `- ${fix}`).join("\n") || "- No fixes needed."}`);
 No telemetry is collected by Maverick.`);
 }
 async function lens(cwd, options = {}) {
-  const { startLens } = await import("./server-VQZP2IUF.js");
+  const { startLens } = await import("./server-KCFH5M4R.js");
   const port = Number(options.port || 4173), host = options.host || "127.0.0.1";
   const server = await startLens({ cwd, host, port, watch: !options.noWatch });
   const address = `http://${host}:${port}`;
@@ -10493,12 +10494,12 @@ function show(address, options) {
   }
 }
 async function serve(cwd, port) {
-  const { startHq } = await import("./hq-BSOURQGK.js"), hq = await startHq({ cwd, port });
+  const { startHq } = await import("./hq-Y2ZOTYII.js"), hq = await startHq({ cwd, port });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => hq.stop());
   return hq;
 }
 async function openApp(cwd, port, options) {
-  const { hqStatus } = await import("./hq-BSOURQGK.js"), now = await hqStatus(cwd);
+  const { hqStatus } = await import("./hq-Y2ZOTYII.js"), now = await hqStatus(cwd);
   const address = now.running ? now.url : (await serve(cwd, port)).address;
   output(options.json ? JSON.stringify({ address, running: now.running }) : `${brand()} / HQ
 
@@ -10515,19 +10516,19 @@ async function hqCommand(cwd, [action = "open", target], options) {
   if (action === "open") return openApp(cwd, port, options);
   if (action === "serve") return serve(cwd, port, options);
   if (action === "start") {
-    const { openHq } = await import("./hq-BSOURQGK.js"), hq = await openHq(cwd, { port });
+    const { openHq } = await import("./hq-Y2ZOTYII.js"), hq = await openHq(cwd, { port });
     show(hq.url, options);
     return output(options.json ? JSON.stringify(hq) : `${brand()} / HQ
 \u2713 ${hq.started ? "running in the background" : "already running"} at ${hq.url}
 Bots and routines go on with the browser closed. Stop it with: maverick hq stop`);
   }
   if (action === "stop") {
-    const { stopHq } = await import("./hq-BSOURQGK.js"), result = await stopHq(cwd);
+    const { stopHq } = await import("./hq-Y2ZOTYII.js"), result = await stopHq(cwd);
     return output(options.json ? JSON.stringify(result) : `${brand()} / HQ
 ${result.stopped ? "\u2713 stopped. Jobs that were running are back in the queue" : "It was not running"}`);
   }
   if (action === "status") {
-    const { hqStatus } = await import("./hq-BSOURQGK.js"), status4 = await hqStatus(cwd);
+    const { hqStatus } = await import("./hq-Y2ZOTYII.js"), status4 = await hqStatus(cwd);
     return output(options.json ? JSON.stringify(status4) : `${brand()} / HQ
 ${status4.running ? `\u2713 running at ${status4.url} (process ${status4.pid})` : "Not running. Open it with: maverick hq"}`);
   }

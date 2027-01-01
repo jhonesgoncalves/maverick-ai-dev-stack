@@ -1,7 +1,7 @@
 // What the builder knows about each kind of step: its name, color and icon, the line that sums it
 // up on its card, and the fields of its form. What a step does lives on the server.
 
-export const GROUPS = { bots: ['Your bots', '#FFC896'], decide: ['Decide', '#DCCBFA'], data: ['Data', '#FBE08D'], world: ['Outside', '#BCDDFB'], start: ['Start', '#BFE8B4'] };
+export const GROUPS = { bots: ['Your bots', '#FF7A1F'], decide: ['Decide', '#8AA4C8'], data: ['Data', '#B5B5AE'], world: ['Outside', '#6FB5A8'], start: ['Start', '#FFB15A'] };
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export function whenText(schedule) {
   const days = [...(schedule.days?.length ? schedule.days : [0, 1, 2, 3, 4, 5, 6])].sort(), all = days.join(''), on = all === '0123456' ? 'Every day' : all === '12345' ? 'Weekdays' : all === '06' ? 'Weekends' : days.map(day => DAYS[day]).join(', ');
@@ -56,5 +56,5 @@ export function after(flow, id) { const found = new Set(), look = [id]; while (l
 export function mini({ nodes, edges }, { width = 260, height = 92 } = {}) {
   if (!nodes.length) return `<svg class="fl-mini" viewBox="0 0 ${width} ${height}" aria-hidden="true"></svg>`;
   const xs = nodes.map(node => node[2]), ys = nodes.map(node => node[3]), left = Math.min(...xs), top = Math.min(...ys), w = Math.max(...xs) - left || 1, h = Math.max(...ys) - top || 1, scale = Math.min((width - 46) / w, (height - 30) / h, 0.2), ox = (width - w * scale) / 2, oy = (height - h * scale) / 2, at = new Map(nodes.map(node => [node[0], [ox + (node[2] - left) * scale, oy + (node[3] - top) * scale]]));
-  return `<svg class="fl-mini" viewBox="0 0 ${width} ${height}" aria-hidden="true">${edges.map(([from, to]) => { const a = at.get(from), b = at.get(to); return a && b ? `<path d="M${a[0]} ${a[1]}C${(a[0] + b[0]) / 2} ${a[1]} ${(a[0] + b[0]) / 2} ${b[1]} ${b[0]} ${b[1]}"/>` : ''; }).join('')}${nodes.map(([id, type]) => { const [x, y] = at.get(id); return `<rect x="${x - 15}" y="${y - 10}" width="30" height="20" rx="${type === 'trigger' ? 10 : 6}" fill="${colorOf(type)}"/>`; }).join('')}</svg>`;
+  return `<svg class="fl-mini" viewBox="0 0 ${width} ${height}" aria-hidden="true">${edges.map(([from, to]) => { const a = at.get(from), b = at.get(to); return a && b ? `<path d="M${a[0]} ${a[1]}C${(a[0] + b[0]) / 2} ${a[1]} ${(a[0] + b[0]) / 2} ${b[1]} ${b[0]} ${b[1]}"/>` : ''; }).join('')}${nodes.map(([id, type]) => { const [x, y] = at.get(id); return `<rect x="${x - 15}" y="${y - 10}" width="30" height="20" rx="${type === 'trigger' ? 10 : 6}" style="fill:color-mix(in srgb, ${colorOf(type)} 18%, #0E0E0E)" stroke="${colorOf(type)}"/>`; }).join('')}</svg>`;
 }

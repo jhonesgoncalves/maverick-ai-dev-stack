@@ -4,6 +4,10 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 
 ## [Unreleased]
 
+### Changed: Maverick HQ wears the Maverick AI brand
+- The whole interface of the HQ (bars, panels, board, flows, dialogs) now follows the brand: black and graphite surfaces, thin borders, Inter and orange only where it matters, like Lens.
+- The drawn room keeps its people, bubbles and named rooms, in a new **Maverick** look that is now the default. **Daylight**, **Golden hour**, **Night shift** and **Blueprint** are in the office settings, and change only the room.
+
 ## [1.13.0] - 2027-01-01
 
 ### Added: flows, routines and connections in Maverick HQ

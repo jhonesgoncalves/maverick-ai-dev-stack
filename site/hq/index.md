@@ -185,7 +185,7 @@ Press **Numbers** to see runs, results and cost by day and by bot.
 
 Press the gear to name the office (the name goes on the wall), choose the room and set the limits. Press the grid button to drag desks around.
 
-<LensShot src="hq-blueprint" caption="Blueprint. The other rooms are Paper, Golden hour and Night shift." />
+<LensShot src="hq-blueprint" caption="Blueprint, one of five looks for the room. The interface around it stays the same." />
 
 <LensShot src="hq-night" caption="Night shift." />
 

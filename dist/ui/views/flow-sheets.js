@@ -5,7 +5,7 @@ import { scheduleFields, showNext, read, write } from '../flow/inspector.js';
 // The dialogs around flows: connecting a service and making a routine in one go.
 
 const TINT = { slack: '#E3B7F2', discord: '#B9C2FB', teams: '#C9C6F7', telegram: '#AEE0F8', ntfy: '#B8E8D8', email: '#F9D1B4', github: '#D8D3CB', gitlab: '#FFC79E', linear: '#C5C8F8', jira: '#B4D2FB', notion: '#E9E4DA', airtable: '#FBE08D', api: '#BFE8B4' };
-export const badge = (service, name) => `<span class="fl-badge" style="background:${TINT[service] || '#E8E2D6'}">${service === 'api' ? icon('globe') : esc(name.slice(0, 2))}</span>`;
+export const badge = (service, name) => `<span class="fl-badge" style="color:${TINT[service] || '#E8E2D6'}">${service === 'api' ? icon('globe') : esc(name.slice(0, 2))}</span>`;
 
 /** Pick a service, paste its key, test it. The key goes to this machine's own file and never comes back here. */
 export function connect(x, { service = '', existing = null, done = () => {} } = {}) {

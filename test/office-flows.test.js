@@ -233,3 +233,8 @@ test('data cannot bend an address, a header or a body, and a long answer keeps i
     const up = await play(office, flow([n('x', 'http', { url: `${remote.url}/a/{{input.t}}/c`, connection: api.id })], [e('start', 'x')], { inputs: [{ key: 't' }] }), { t: '..' }); assert.match(up.error, /change where this address goes/);
   } finally { office.close(); remote.close(); }
 });
+
+test('the room wears the brand, and the look everyone had before is not taken for a choice', async () => {
+  const { settingsSchema } = await import('../src/office/model.js'); assert.equal(settingsSchema.parse({}).theme, 'maverick'); assert.equal(settingsSchema.parse({ theme: 'paper' }).theme, 'maverick'); assert.equal(settingsSchema.parse({ theme: 'sunset' }).theme, 'sunset'); assert.throws(() => settingsSchema.parse({ theme: 'x' }));
+  const { THEMES } = await import('../src/lens/ui/office/themes.js'), { THEMES: ids } = await import('../src/office/model.js'); assert.deepEqual(Object.keys(THEMES), ids);
+});

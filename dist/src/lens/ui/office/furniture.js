@@ -1,4 +1,4 @@
-import { HAND, mark, Pen } from './pen.js';
+import { HAND, mark, Pen, SANS } from './pen.js';
 import { alpha, mix } from './themes.js';
 
 // The building in three dimensions, drawn with a pen: flat colors, ink on every edge and paper
@@ -6,6 +6,9 @@ import { alpha, mix } from './themes.js';
 
 export const TILE = { w: 32, h: 16, z: 34 };
 export const at = (x, y, z = 0) => [(x - y) * TILE.w, (x + y) * TILE.h - z * TILE.z];
+/** What is written on signs: brand lettering in the brand room, a hand in the others. */
+export const letter = (theme, size) => (theme.plain ? { font: SANS, weight: 700, size: size * 0.74 } : { font: HAND, weight: 400, size });
+const plate = theme => theme.plate || theme.card, words = theme => theme.label || theme.ink;
 export const shadowOf = theme => alpha(theme.dark ? '#000000' : '#26282F', theme.dark ? 0.3 : 0.13);
 /** A box standing at x,y,z: three faces in three tones and ink around them. */
 export function prism(pen, x, y, z, w, d, h, color, { top = mix(color, '#ffffff', 0.22), left = color, right = mix(color, '#26282F', 0.15), width = 1.6 } = {}) {
@@ -40,7 +43,7 @@ export function plant(pen, theme, x, y, t = 0, tall = false) {
 export function roundTable(pen, theme, place) { disc(pen, place.x + 0.1, place.y + 0.14, 0, place.r + 0.05, shadowOf(theme), null); prism(pen, place.x - 0.2, place.y - 0.2, 0, 0.4, 0.4, 0.58, theme.wood2); disc(pen, place.x, place.y, 0.58, place.r, theme.wood2); disc(pen, place.x, place.y, 0.7, place.r, mix(theme.wood, '#ffffff', 0.15)); prism(pen, place.x - 0.55, place.y - 0.2, 0.71, 0.5, 0.64, 0.02, theme.card, { width: 1.1 }); const [x, y] = at(place.x + 0.55, place.y, 0.72); pen.path(`M${x - 5} ${y - 9}v8q5 4 10 0v-8z`, '#FF6B00', undefined, 1.4); pen.oval(x, y - 9, 5, 2.2, '#6B3F22', undefined, 1.2); }
 export function yourDesk(pen, theme, place, papers) {
   const { ctx } = pen, { x, y } = place; shade(pen, theme, x - 1.7, y - 0.5, 3.4, 1.1); prism(pen, x - 1.65, y - 0.45, 0, 3.3, 1, 0.74, theme.wood2); prism(pen, x - 1.8, y - 0.58, 0.74, 3.6, 1.26, 0.13, mix(theme.wood, '#FF6B00', 0.12));
-  ctx.save(); ctx.transform(1, 0.5, 0, 1, ...at(x - 1.55, y + 0.56, 0.62)); pen.box(0, 0, 48, 17, theme.card, { r: 3, width: 1.5 }); pen.text('You', 24, 9.5, 15, theme.ink, { align: 'center' }); ctx.restore();
+  ctx.save(); ctx.transform(1, 0.5, 0, 1, ...at(x - 1.55, y + 0.56, 0.62)); const type = letter(theme, 15); pen.box(0, 0, 48, 17, plate(theme), { r: 3, width: 1.5, stroke: theme.edge }); pen.text('You', 24, 9.5, type.size, words(theme), { ...type, align: 'center' }); ctx.restore();
   prism(pen, x + 0.62, y - 0.36, 0.87, 0.78, 0.8, 0.07, theme.metal, { width: 1.3 }); const pile = Math.min(8, papers); for (let i = 0; i < pile; i++) prism(pen, x + 0.72 + (i % 2) * 0.04, y - 0.26, 0.94 + i * 0.06, 0.54, 0.6, 0.05, theme.card, { top: i === pile - 1 ? '#FFE3A3' : theme.card, width: 1 });
   prism(pen, x - 1.45, y - 0.3, 0.87, 0.62, 0.5, 0.1, '#4C83F0', { width: 1.3 }); prism(pen, x - 1.38, y - 0.24, 0.97, 0.56, 0.44, 0.08, '#E5533D', { width: 1.3 }); const [mx, my] = at(x - 0.3, y + 0.2, 0.87); pen.path(`M${mx - 5} ${my - 10}v9q5 4 10 0v-9z`, '#FF6B00', undefined, 1.4); pen.oval(mx, my - 10, 5, 2.2, '#6B3F22', undefined, 1.2);
   if (papers) { const [bx, by] = at(x + 1.05, y, 1.15 + pile * 0.06); pen.oval(bx, by - 16, 12, 12, '#FF6B00'); pen.text(String(papers), bx, by - 15, 17, '#26282F', { align: 'center' }); }
@@ -58,7 +61,7 @@ export function cat(pen, theme, px, py, t) { const [x, y] = at(px, py), puff = M
 /** One piece of the low wall behind a room; the scene sorts the pieces with the people. */
 export function roomWall(pen, theme, room, side, i) { const h = 0.82, thick = 0.12, color = theme.wall; if (side === 'a') prism(pen, room.x + i, room.y - thick, 0, 1, thick, h, color, { top: theme.wood, left: mix(color, theme.floors[room.tone][1], 0.5), width: 1.2 }); else prism(pen, room.x - thick, room.y + i, 0, thick, 1, h, color, { top: theme.wood, right: mix(color, theme.floors[room.tone][1], 0.62), width: 1.2 }); }
 /** The name of a room, on a board at its front, where nobody sits in front of it. */
-export function roomSign(pen, theme, room) { const { ctx } = pen; ctx.font = `400 19px ${HAND}`; const w = ctx.measureText(room.name).width + 22; ctx.save(); ctx.transform(1, 0.5, 0, 1, ...at(room.x + 0.2, room.y + room.h - 0.1, 0.88)); for (const x of [9, w - 9]) pen.line(x, 24, x, 31, 2.4); pen.box(0, 0, w, 26, theme.card, { r: 4 }); pen.text(room.name, 11, 14, 19, theme.ink); ctx.restore(); }
+export function roomSign(pen, theme, room) { const { ctx } = pen; const type = letter(theme, 19); ctx.font = `${type.weight} ${type.size}px ${type.font}`; const w = ctx.measureText(room.name).width + 22; ctx.save(); ctx.transform(1, 0.5, 0, 1, ...at(room.x + 0.2, room.y + room.h - 0.1, 0.88)); for (const x of [9, w - 9]) pen.line(x, 24, x, 31, 2.4); pen.box(0, 0, w, 26, plate(theme), { r: 4, stroke: theme.edge }); pen.text(room.name, 11, 14, type.size, words(theme), type); ctx.restore(); }
 
 function windowAt(pen, theme, w, h, seed) {
   const { ctx } = pen; pen.box(-5, -5, w + 10, h + 10, theme.wood, { r: 2 }); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, theme.sky[0]); sky.addColorStop(1, theme.sky[1]); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
@@ -71,7 +74,7 @@ export const WALL = 4.4;
 /** Everything that stays still: garden, floors, outer walls, windows, rugs, the sign. Painted once per zoom. */
 export function building(ctx, plan, theme, settings) {
   const pen = new Pen(ctx, theme.ink).seed(7), { width: w, height: h } = plan, round = [at(-0.9, -0.9), at(w + 0.95, -0.9), at(w + 0.95, h + 0.95), at(-0.9, h + 0.95)];
-  ctx.save(); ctx.lineJoin = 'round'; ctx.beginPath(); round.forEach((point, i) => (i ? ctx.lineTo(...point) : ctx.moveTo(...point))); ctx.closePath(); ctx.strokeStyle = theme.ink; ctx.lineWidth = 35; ctx.stroke(); ctx.strokeStyle = ctx.fillStyle = theme.grass; ctx.lineWidth = 31; ctx.stroke(); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.lineJoin = 'round'; ctx.beginPath(); round.forEach((point, i) => (i ? ctx.lineTo(...point) : ctx.moveTo(...point))); ctx.closePath(); ctx.strokeStyle = theme.edge || theme.ink; ctx.lineWidth = 35; ctx.stroke(); ctx.strokeStyle = ctx.fillStyle = theme.grass; ctx.lineWidth = 31; ctx.stroke(); ctx.fill(); ctx.restore();
   prism(pen, -0.3, -0.3, -0.34, w + 0.6, h + 0.6, 0.34, theme.wall, { left: mix(theme.wall, theme.ink, 0.06), right: mix(theme.wall, theme.ink, 0.16), width: 2 }); flat(ctx, tile(0, 0, w, h), theme.hall);
   for (let i = 1.500; i < w; i += 3.1) bush(pen, theme, i, h + 0.85, Math.round(i) % 2); for (let i = 1; i < h; i += 3.3) bush(pen, theme, w + 0.85, i, Math.round(i) % 3 === 0);
   ctx.strokeStyle = alpha(theme.ink, 0.1); ctx.lineWidth = 1; ctx.beginPath(); for (let y = 0; y <= h; y += 0.5) { ctx.moveTo(...at(0, y)); ctx.lineTo(...at(w, y)); } for (let y = 0; y < h; y += 0.5) for (let x = (y * 2 % 2) * 1.5 + 1; x < w; x += 3) { ctx.moveTo(...at(x, y)); ctx.lineTo(...at(x, y + 0.5)); } ctx.stroke();
@@ -79,17 +82,17 @@ export function building(ctx, plan, theme, settings) {
   prism(pen, -0.3, -0.3, WALL, w + 0.3, 0.3, 0.14, theme.wood, { width: 1.8 }); prism(pen, -0.3, 0, WALL, 0.3, h, 0.14, theme.wood, { width: 1.8 }); pen.line(...at(0, 0, 0.22), ...at(w, 0, 0.22), 1.4); pen.line(...at(0, 0, 0.22), ...at(0, h, 0.22), 1.4);
   const windows = Math.max(2, Math.floor((h - 1.500) / 4.3)), gap = h / windows; for (let i = 0; i < windows; i++) onWall(ctx, plan, 'b', gap * i + gap / 2 - 1.4, 3.75, () => windowAt(pen.seed(40 + i), theme, 90, 74, i + 1));
   // The sign: an orange board, hand lettered.
-  const name = String(settings.name || 'Maverick HQ').toUpperCase(); onWall(ctx, plan, 'a', 1.1, 4.02, () => { ctx.font = `400 29px ${HAND}`; const tw = ctx.measureText(name).width; for (const x of [18, tw + 52]) pen.line(x, -13, x, 0, 2); pen.seed(3).box(0, 0, tw + 70, 44, '#FF6B00', { r: 7, stroke: '#26282F', width: 2.2 }); mark(ctx, 14, 12, 31, '#26282F'); pen.text(name, 54, 23.5, 29, '#26282F'); });
+  const name = String(settings.name || 'Maverick HQ').toUpperCase(); onWall(ctx, plan, 'a', 1.1, 4.02, () => { const type = letter(theme, 29); ctx.font = `${type.weight} ${type.size}px ${type.font}`; const tw = ctx.measureText(name).width; for (const x of [18, tw + 52]) pen.line(x, -13, x, 0, 2); pen.seed(3).box(0, 0, tw + 70, 44, '#FF6B00', { r: 7, stroke: '#26282F', width: 2.2 }); mark(ctx, 14, 12, 31, '#090909'); pen.text(name, 54, 23.5, type.size, '#090909', type); });
   const end = w - 6.3; if (end > 8.5) onWall(ctx, plan, 'a', end - 2.6, 3.7, () => windowAt(pen.seed(50), theme, 58, 66, 2));
   // Floors of the rooms, with the rug their desks stand on, and the shared corners.
   for (const room of plan.rooms) { const [soft, deep] = theme.floors[room.tone]; pen.seed(room.x * 7 + room.y); pen.poly(tile(room.x, room.y, room.w, room.h), soft, undefined, 1.5); ctx.save(); ctx.beginPath(); tile(room.x, room.y, room.w, room.h).forEach((point, i) => (i ? ctx.lineTo(...point) : ctx.moveTo(...point))); ctx.clip(); ctx.strokeStyle = alpha(theme.ink, 0.05); ctx.beginPath(); for (let i = -room.h; i < room.w; i += 0.4) { ctx.moveTo(...at(room.x + i, room.y)); ctx.lineTo(...at(room.x + i + room.h * 0.5, room.y + room.h)); } ctx.stroke(); ctx.restore(); pen.poly(tile(room.x + 0.35, room.y + 0.4, room.w - 0.7, room.h - 0.75), deep, alpha(theme.ink, 0.4), 1.2); }
-  const { lounge, meeting } = plan, cw = 5, cd = 5; for (let x = 0; x < cw; x++) for (let y = 0; y < cd; y++) flat(ctx, tile(lounge.x - 0.4 + x, lounge.y + y, 1, 1), (x + y) % 2 ? theme.checker : theme.card); pen.poly(tile(lounge.x - 0.4, lounge.y, cw, cd), null, undefined, 1.5);
+  const { lounge, meeting } = plan, cw = 5, cd = 5; for (let x = 0; x < cw; x++) for (let y = 0; y < cd; y++) flat(ctx, tile(lounge.x - 0.4 + x, lounge.y + y, 1, 1), (x + y) % 2 ? theme.checker : plate(theme)); pen.poly(tile(lounge.x - 0.4, lounge.y, cw, cd), null, undefined, 1.5);
   disc(pen.seed(61), meeting.x, meeting.y, 0, 2.35, theme.floors[3][0]); disc(pen, meeting.x, meeting.y, 0, 2.1, theme.floors[3][1], alpha(theme.ink, 0.35), 1.2); pen.poly(tile(plan.you.x - 2.3, plan.you.y - 2.1, 4.6, 3.9), theme.floors[0][1], undefined, 1.4); pen.poly(tile(plan.you.x - 2.1, plan.you.y - 1.9, 4.2, 3.5), null, alpha(theme.ink, 0.3), 1.1);
   // A dashed path from the door to your desk, like the line of a journey on a map.
   ctx.setLineDash([9, 8]); ctx.strokeStyle = alpha('#FF6B00', 0.7); ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(...at(w - 0.3, plan.front + 0.4)); const a = at(w * 0.72, plan.front - 0.35), b = at(w * 0.62, plan.front + 1.2), c = at(plan.you.x + 1.2, plan.you.y - 2.3); ctx.bezierCurveTo(...a, ...b, ...c); ctx.stroke(); ctx.setLineDash([]);
 }
 /** The clock tells the time and the board counts what is really happening. */
 export function wallLife(pen, plan, theme, { busy, asking, done }) {
-  const { ctx } = pen; onWall(ctx, plan, 'a', plan.width - 5.9, 3.72, () => { pen.seed(12).box(0, 0, 166, 68, theme.card, { r: 5, width: 2 }); [['working', busy, '#FF6B00'], ['need you', asking, '#F0A400'], ['done today', done, '#3FA85B']].forEach(([label, value, color], i) => { pen.text(String(value), 30 + i * 53, 27, 34, color, { align: 'center' }); pen.text(label, 30 + i * 53, 53, 13, theme.ink, { align: 'center' }); }); });
+  const { ctx } = pen; onWall(ctx, plan, 'a', plan.width - 5.9, 3.72, () => { const big = letter(theme, 34), tiny = letter(theme, 13); pen.seed(12).box(0, 0, 166, 68, plate(theme), { r: 5, width: 2, stroke: theme.edge }); [['working', busy, '#FF6B00'], ['need you', asking, '#F0A400'], ['done today', done, '#3FA85B']].forEach(([label, value, color], i) => { pen.text(String(value), 30 + i * 53, 27, big.size, color, { ...big, align: 'center' }); pen.text(label, 30 + i * 53, 53, tiny.size, words(theme), { ...tiny, align: 'center' }); }); });
   const date = new Date(), hour = (date.getHours() % 12 + date.getMinutes() / 60) / 12 * Math.PI * 2, minute = date.getMinutes() / 60 * Math.PI * 2; onWall(ctx, plan, 'b', plan.height - 1.25, 3.5, () => { pen.seed(13).oval(0, 0, 17, 17, theme.card, undefined, 2.2); pen.line(0, 0, Math.sin(hour) * 8, -Math.cos(hour) * 8, 2.6); pen.line(0, 0, Math.sin(minute) * 12, -Math.cos(minute) * 12, 1.7); });
 }

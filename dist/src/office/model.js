@@ -6,7 +6,7 @@ import { EFFORTS, PERMISSIONS } from '../core/enums.js';
 // project, so a team is reviewed and shared like any other file. Runtime state never goes there.
 
 export const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
-export const THEMES = ['paper', 'sunset', 'night', 'blueprint'];
+export const THEMES = ['maverick', 'daylight', 'sunset', 'night', 'blueprint'];
 /** Where a bot that can edit works: on a git branch of its own, or directly in the project. */
 export const WORKSPACES = ['branch', 'project'];
 /** A character is drawn from these choices: no images, so a bot file says all there is about its face. */
@@ -51,7 +51,8 @@ export const botSchema = z.object({
 export const settingsSchema = z.object({
   version: z.literal(1).default(1),
   name: line(28).default('Maverick HQ'),
-  theme: z.enum(THEMES).default('paper'),
+  // The first version called its only light room "paper" and wrote it for everyone: that was not a choice.
+  theme: z.preprocess(value => (value === 'paper' ? 'maverick' : value), z.enum(THEMES)).default('maverick'),
   // `auto`: live once a provider is trusted and installed, rehearsal until then.
   mode: z.enum(['auto', 'live', 'rehearsal']).default('auto'),
   concurrency: z.number().int().min(1).max(LIMITS.maxConcurrency).default(3),

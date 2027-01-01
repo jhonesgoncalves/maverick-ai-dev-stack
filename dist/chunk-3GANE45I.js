@@ -2333,7 +2333,7 @@ async function readHumanSuite(source) {
   return bundle;
 }
 var runningLoop = async (taskDir) => {
-  const { lockHolder } = await import("./engine-SU2T6DHE.js");
+  const { lockHolder } = await import("./engine-BQ7GHWTX.js");
   return lockHolder(taskDir);
 };
 var resultMac = (key, tests) => createHmac("sha256", key).update(canonical(tests)).digest("hex");
@@ -2343,7 +2343,7 @@ async function sealBase(cwd, taskDir, options) {
     if (!commit) throw new Error(`unknown revision: ${options.base}`);
     return { tree: await treeOf(cwd, commit), from: options.base };
   }
-  const { newestTaskLoop } = await import("./model-JLFNHDCK.js"), { readState: readState2 } = await import("./engine-SU2T6DHE.js"), id3 = await newestTaskLoop(taskDir);
+  const { newestTaskLoop } = await import("./model-JLFNHDCK.js"), { readState: readState2 } = await import("./engine-BQ7GHWTX.js"), id3 = await newestTaskLoop(taskDir);
   const state = id3 ? await readState2(taskDir, id3).catch(() => null) : null;
   if (state?.baseTree) return { tree: state.baseTree, from: `the start of loop ${id3}` };
   return { tree: await snapshot(cwd), from: "the working tree" };
@@ -4237,7 +4237,7 @@ async function runSealedGate(context, gate2, prior = [], state = {}) {
   if (readiness.state === "missing") return { ...base2, status: "pending", issues: [`no sealed suite: a sealer writes one with maverick seal ${context.task}`] };
   if (["committed", "discarded"].includes(readiness.state)) return { ...base2, status: "skipped", issues: [], summary: readiness.state === "committed" ? "the sealed tests were committed: they run with the visible checks now" : "the sealed tests were discarded at review" };
   if (readiness.state !== "ready") return { ...base2, status: "pending", issues: [readiness.detail] };
-  const { lockHolder } = await import("./engine-SU2T6DHE.js");
+  const { lockHolder } = await import("./engine-BQ7GHWTX.js");
   if (await lockHolder(context.taskDir)) return { ...base2, status: "pending", issues: ["a loop is running for this task; its sealed tests run inside it"] };
   const scratch = await mkdtemp3(join16(tmpdir3(), "maverick-sealed-index-"));
   let tree;
@@ -4500,7 +4500,7 @@ async function recordApproval(context, flow, gateId, { decision = "approve", by 
   return { approval, run: run2, next: run2 ? NEXT_STEP[run2.outcome] : null };
 }
 async function runFlow(context, flow, { reset = false, autoApprove = false, agent } = {}) {
-  if (flow.apiVersion === "maverick.flow/v2") return (await import("./graph-run-5TIRT36V.js")).runFlowGraph(context, flow, { reset });
+  if (flow.apiVersion === "maverick.flow/v2") return (await import("./graph-run-ICFKI577.js")).runFlowGraph(context, flow, { reset });
   let state = await readState(context.taskDir, flow.name);
   const notes = [], ctx = { ...context, flow: flow.name };
   if (state.integrity && state.integrity !== flow.integrity) {

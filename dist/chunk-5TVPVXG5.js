@@ -1,15 +1,15 @@
 import {
   commandRegistry
-} from "./chunk-LT2MTW7F.js";
+} from "./chunk-NIB22BW4.js";
 import {
   INSTRUCTION_ADAPTERS
-} from "./chunk-E2ZJHTZH.js";
+} from "./chunk-O6ZZA6O2.js";
 import {
   buildGraph,
   churn,
   inspectProject,
   rankHotspots
-} from "./chunk-C7EVUOWF.js";
+} from "./chunk-3GANE45I.js";
 import {
   IGNORED_DIRS,
   exists,
