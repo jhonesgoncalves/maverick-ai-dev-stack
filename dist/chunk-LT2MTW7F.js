@@ -1,7 +1,7 @@
 import {
   GROUPS,
   commands
-} from "./chunk-V6CSKYJV.js";
+} from "./chunk-E2ZJHTZH.js";
 
 // src/core/command-registry.js
 var groupTitle = new Map(GROUPS.flatMap((group) => group.commands.map((id) => [id, group.title])));

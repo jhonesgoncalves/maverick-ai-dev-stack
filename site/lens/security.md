@@ -51,7 +51,11 @@ The token changes every time Lens restarts; an old tab must be reloaded.
 - Checking a change runs your project's own commands on code a bot wrote, with your user account, as `maverick verify` does.
 - Nothing is pushed unless you press **Pull request** and confirm.
 - Attached files are served only as images or downloads, never as pages. SVG and HTML are refused.
-- Alerts go out only to an address you typed, over `https`, with the bot's name and the job's title. It is the only outbound request HQ makes by itself.
+- Alerts go out only to an address you typed, over `https`, with the bot's name and the job's title. Besides alerts, HQ sends requests only for the steps of a flow you run or turn on, for the test of a connection, and to Telegram when a flow waits for your messages.
+- Flow requests go through one function. It checks every address a name resolves to, connects to the one it checked, refuses private networks unless the connection allows them, follows redirects only for reads and without your key, and limits size and time.
+- Connection keys, what is switched on and the runs live outside the project, in `~/.maverick/hq/`, readable only by your user and not encrypted. Keys never go to the page or a flow file, and are removed from results if a service or a bot repeats them. A bot with full access could still read your files.
+- A flow starts by itself only after you turn it on, on that machine. If a pull changes it, a flow it runs or the access of its bots, it turns off. Its texts are filled by looking values up: nothing in a flow is evaluated as code.
+- `/api/hooks/<flow>` takes a key of its own for each flow, refuses any request from a web page, and answers the same for a wrong name and a wrong key. Bots that edit wait for your approval in flows started from outside.
 - Issues from GitHub wait in the backlog and reach a bot marked as somebody else's words. A team from a file arrives off duty and reading only.
 - Jobs, notes, events and transcripts stay in `.maverick/office/state/`, which is git-ignored.
 

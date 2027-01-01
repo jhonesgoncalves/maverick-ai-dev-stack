@@ -194,9 +194,18 @@ The page of the HQ is a client of a small JSON API on the same address. It follo
 | `POST /api/office/job/pr` | `id`, `title`, `text`, `draft` | Pushes the branch and opens a pull request |
 | `POST /api/office/pause`, `stop` | `paused` | Pauses or opens the office; stops every run |
 | `POST /api/office/settings` | settings fields, `knowledge` | The saved settings |
+| `GET /api/office/flows` | | Flows, their next starts, the last runs, routines, connections (without keys) and the library |
+| `GET /api/office/flow`, `flow/log` | `id` of the flow; `id` of the run | A flow with what is missing, its last values and runs; a run with what each step gave |
+| `POST /api/office/flow` | `flow`, `create` | The saved flow and what is missing |
+| `POST /api/office/flow/review`, `flow/tidy`, `flow/times`, `flow/draft` | `flow`; `schedule`; `text` | What is missing, a clean layout, the next starts, a drafted flow. Nothing is saved |
+| `POST /api/office/flow/turn`, `flow/remove`, `flow/library`, `flow/import` | `id`, `on`; `flow` | Lets a flow start by itself, deletes it, adds one from the library or a file |
+| `POST /api/office/flow/run`, `flow/test`, `flow/replay` | `id`, `inputs`, `pins`; `id`, `node`; `run`, `node` | Runs a flow, one step, or an old run from a step on |
+| `POST /api/office/flow/answer`, `flow/cancel`, `flow/pin` | `run`, `step`, `button`, `text`; `run`; `id`, `node`, `on` | Answers a question, stops a run, keeps a result |
+| `POST /api/office/connection`, `connection/test`, `connection/remove`, `connection/chats` | `service`, `name`, `values`; `id` | Saves, tests or deletes a connection; who wrote to a Telegram bot |
+| `POST /api/hooks/<flow>` | any JSON, with the flow's own key | [Starts a flow](./flows.md#starting-a-flow-from-a-program) |
 | `POST /api/office/note`, `note/remove` | `id`, `text` or `note` | The bot's notes |
 
-`GET /api/events` streams an `office` event for each change, with a `kind`: `presence`, `job`, `line`, `feed`, `paused`, `notice` or `team`. `GET /api/agents`, `GET /api/agents/models` and `POST /api/agents/trust` work [as in Lens](/lens/api#agents).
+`GET /api/events` streams an `office` event for each change, with a `kind`: `presence`, `job`, `line`, `feed`, `paused`, `notice`, `team`, `flows` or `run`. `GET /api/agents`, `GET /api/agents/models` and `POST /api/agents/trust` work [as in Lens](/lens/api#agents).
 
 ## Troubleshooting
 

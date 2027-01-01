@@ -9,8 +9,8 @@ import { createOffice } from '../office/engine.js';
 const access = bot => (bot.permission === 'read-only' ? 'reads only' : `${bot.permission === 'full' ? 'full access' : 'edits'} ${bot.workspace === 'branch' ? 'on a branch' : 'in the project'}`);
 
 async function withOffice(cwd, work) {
-  const office = await createOffice({ cwd });
   // Nothing starts from here: these actions manage the team, the HQ runs it.
+  const office = await createOffice({ cwd, idle: true });
   try { return await work(office); } finally { office.close(); }
 }
 
@@ -51,6 +51,13 @@ ${status.running ? `✓ running at ${status.url} (process ${status.pid})` : 'Not
       return output(`${brand()} / HQ\n\n${bots.length ? bots.map(bot => `${bot.id.padEnd(16)}${bot.role.padEnd(24)}${(bot.provider || 'default engine').padEnd(16)}${access(bot)}${bot.enabled ? '' : '  (off duty)'}`).join('\n') : 'Nobody works here yet. Hire a team with: maverick hq team product-squad'}${problems.length ? `\n\nFiles that could not be read:\n${problems.map(item => `! ${item}`).join('\n')}` : ''}\n\nOpen the room with: maverick hq`);
     });
   }
+  if (action === 'flows') {
+    return withOffice(cwd, async office => {
+      const { flows, runs, problems } = await office.flows.overview();
+      if (options.json) return output(JSON.stringify({ flows: flows.map(({ map: _map, ...flow }) => flow), runs, problems }, null, 2));
+      return output(`${brand()} / HQ FLOWS\n\n${flows.length ? flows.map(flow => `${flow.on ? '●' : '○'} ${flow.id.padEnd(26)}${flow.name.padEnd(30)}${flow.triggers.filter(kind => kind !== 'manual').join(', ') || 'by hand'}${flow.next[0] ? `, next ${new Date(flow.next[0]).toLocaleString()}` : ''}${flow.last[0] ? `, last run ${flow.last[0].status}` : ''}${flow.ready ? '' : '  (not ready)'}`).join('\n') : 'No flows yet. Draw one in the HQ: maverick hq'}${problems.length ? `\n\nFiles that could not be read:\n${problems.map(item => `! ${item}`).join('\n')}` : ''}\n\n● starts by itself on this machine, while the HQ is open`);
+    });
+  }
   if (action === 'hire') {
     const role = ROLES.find(item => item.id === target);
     if (!role) throw new Error(`choose a role: ${ROLES.map(item => item.id).join(', ')}`);
@@ -66,9 +73,9 @@ ${status.running ? `✓ running at ${status.url} (process ${status.pid})` : 'Not
     return withOffice(cwd, async office => { const { hired } = await office.hireTeam(target); output(options.json ? JSON.stringify({ hired }) : `${brand()} / HQ\n✓ hired ${hired.join(', ')}\nOpen the room with: maverick hq`); });
   }
   if (action === 'remove') return withOffice(cwd, async office => { await office.removeBot(target); output(options.json ? JSON.stringify({ removed: target }) : `${brand()} / HQ\n✓ ${target} left the office`); });
-  throw new Error('use hq [open], hq start, hq stop, hq status, hq list, hq roles, hq hire <role>, hq team <team>, or hq remove <bot>');
+  throw new Error('use hq [open], hq start, hq stop, hq status, hq list, hq flows, hq roles, hq hire <role>, hq team <team>, or hq remove <bot>');
 }
 
 export const hqCommands = [
-  { id: 'hq', description: 'Open Maverick HQ: an office where your AI bots work in parallel, with or without a browser open.', aliases: ['office'], usage: 'hq [open|start|stop|status|list|roles|hire <role>|team <team>|remove <bot>] [--port <n>] [--no-open]', run: ({ cwd, rest, options }) => hqCommand(cwd, rest, options) }
+  { id: 'hq', description: 'Open Maverick HQ: an office where your AI bots work in parallel, with or without a browser open.', aliases: ['office'], usage: 'hq [open|start|stop|status|list|flows|roles|hire <role>|team <team>|remove <bot>] [--port <n>] [--no-open]', run: ({ cwd, rest, options }) => hqCommand(cwd, rest, options) }
 ];

@@ -17,10 +17,11 @@ const STEPS = {
   edit: [['text', 'Reading what is there before I touch it.'], ['Read', 'the files around the change'], ['Edit', 'the implementation'], ['Edit', 'its test'], ['Bash', 'the project checks'], ['text', 'Checks pass in this rehearsal.']]
 };
 
+const SAMPLE = { text: () => 'Something said in rehearsal', number: () => 1, 'yes-no': () => true, list: () => ['First part', 'Second part', 'Third part'], choice: field => field.options[0] };
 function script({ bot, team, job }) {
-  const others = team.filter(item => item.id !== bot.id && item.enabled), resumed = job.thread.some(message => message.from !== 'you' && message.from !== bot.id);
+  const others = team.filter(item => item.id !== bot.id && item.enabled), resumed = job.thread.some(message => !['you', 'flow', 'routine', bot.id].includes(message.from));
   if (job.kind === 'review') return { verdict: 'approve', text: `I would read the diff here and answer with findings or an approval. In this rehearsal I approve.`, summary: 'Approved in rehearsal.' };
-  if (bot.lead && !resumed && job.depth === 0 && others.length) {
+  if (bot.lead && !job.flow && !resumed && job.depth === 0 && others.length) {
     const pick = others.filter(item => !item.lead).slice(0, 4);
     const delegate = pick.map((mate, index) => ({ to: mate.id, title: `${mate.role}: part ${index + 1}`, brief: `Your part of "${job.title}".`, ...(index > 1 ? { after: [index - 2] } : {}) }));
     if (delegate.length) return { delegate, text: `I split this into ${delegate.length} jobs: ${pick.map(mate => mate.name).join(', ')}.`, summary: `Split into ${delegate.length} jobs.` };
@@ -38,7 +39,7 @@ export async function rehearse({ bot, team, job, signal, onEvent, pace = 1, spee
     if (signal?.aborted) return { ok: false, problems: ['aborted'], text: '', durationMs: Date.now() - started };
   }
   if (speech) return { ok: true, problems: [], text: speech, durationMs: Date.now() - started, cost: 0 };
-  const { text, ...reply } = script({ bot, team, job });
+  const { text, ...reply } = script({ bot, team, job }); if (job.fields?.length) reply.data = Object.fromEntries(job.fields.map(field => [field.key, SAMPLE[field.type](field)]));
   return { ok: true, problems: [], text: `${text}\n\n${NOTE}${block(reply)}`, durationMs: Date.now() - started, cost: 0 };
 }
 export const rehearsedSpeech = (bot, job, round) => `${round ? 'Building on that: a' : 'A'}s ${bot.role.toLowerCase()}, this is where I would say what I see in "${job.title}". ${NOTE}`;

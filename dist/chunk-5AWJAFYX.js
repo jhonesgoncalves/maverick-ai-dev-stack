@@ -1,7 +1,7 @@
 import {
   findCommand,
   suggestCommand
-} from "./chunk-V6CSKYJV.js";
+} from "./chunk-E2ZJHTZH.js";
 import {
   brandOutput,
   exists,

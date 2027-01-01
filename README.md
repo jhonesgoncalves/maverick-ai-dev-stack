@@ -150,6 +150,12 @@ Hire a team in one click, or describe the bot you need and choose its face. Give
 
 Done means done: HQ runs your project's checks on every change and sends failures back. You comment on the lines you want different, then apply, undo or open a pull request. A board holds your backlog and GitHub issues, and alerts reach your phone when a bot needs you.
 
+**Flows** turn work that repeats into a drawing: a bot looks, a condition decides, another bot fixes, you approve. Start one by hand, on a schedule, on a commit or from Telegram, and send the result to Slack, GitHub and others.
+
+<p align="center">
+  <img src="site/public/screens/hq-flow.png" alt="The flow builder of Maverick HQ: steps drawn in ink and joined by lines, with the faces of the bots that do them and a panel to configure the chosen step." width="100%">
+</p>
+
 It is an app of its own: `maverick hq start` keeps bots and routines going with the browser closed. Try it for free first: in **rehearsal** the bots are simulated and nothing is spent. [Take the tour](https://jhonesgoncalves.github.io/maverick-ai-dev-stack/hq/).
 
 ## Maverick Lens: your delivery cockpit

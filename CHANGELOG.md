@@ -4,6 +4,17 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 
 ## [Unreleased]
 
+### Added: flows, routines and connections in Maverick HQ
+- **Flows**: draw how work goes, on paper. 19 kinds of step: ask a bot, repeat until another bot passes the work, the same work for every item of a list side by side, meetings, conditions, paths, questions for you, waits, commands, pull requests, messages and any web API. Drag lines, drop one on empty paper to add a step, undo up to 100 changes, or use the list view with the keyboard or a phone.
+- **Results without guessing**: a step uses what earlier ones gave by picking it from a list that shows the value it had last time. Bots answer with named, checked values.
+- **Watch it run**: steps and lines light up, questions show on the paper. Try one step alone, keep a result while you build, open any old run as it was, and run again from the middle.
+- **Draw it for me**: describe a flow in a sentence and read the draft before you save it. Nine ready-made flows come with every office.
+- **Routines**: a flow starts on a schedule, a commit, a file change, the end of a job, a Telegram message or a call from a program on your machine. One page shows the next 24 hours and a switch for each. Flows are off until you turn them on, on each machine.
+- **Connections**: Slack, Discord, Microsoft Teams, Telegram, ntfy, e-mail, GitHub, GitLab, Linear, Jira, Notion, Airtable and any other API. Keys stay outside the project, in a file only you can read.
+- Runs survive a restart and go on where they were. HQ asks before it repeats anything that may already have happened outside.
+- Flows are JSON files in `.maverick/office/flows/`, to review and commit. `maverick hq flows` lists them.
+- New documentation: [Flows and routines](site/hq/flows.md) and [Connections](site/hq/connections.md).
+
 ## [1.12.0] - 2027-01-01
 
 ### Added: Maverick HQ, an office where your AI bots work in parallel

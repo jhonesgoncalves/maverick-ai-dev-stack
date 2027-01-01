@@ -4,6 +4,7 @@
 
 - CLI, templates, adapters, docs, Maverick Lab, and Maverick Lens v1 (overview, tasks, specs, docs, Git, CLI explorer, capabilities, local search, cache, and watch mode).
 
+- Maverick HQ flows: a visual builder for work that repeats, with routines, connections and runs that survive a restart.
 - Maverick HQ: an office of its own where configurable AI bots work in parallel, hand work over, review each other and ask you, each on its own branch.
 - Language-agnostic stack detection and verification (`maverick stack`, `verify` for any ecosystem), layered and validated configuration, and a single command registry.
 - Capability manager: skills, agents, commands, and MCP servers installed into six AI tools from one portable definition, with planned changes, key-level merges, a hashed lockfile, drift detection, and rollback.

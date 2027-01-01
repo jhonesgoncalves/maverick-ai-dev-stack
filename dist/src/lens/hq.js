@@ -40,6 +40,12 @@ export async function startHq({ cwd, host = '127.0.0.1', port, options = {} } = 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost'), path = url.pathname;
     try {
+      // Programs on this machine start a flow with its own token. A browser always says where it comes from, so no web page can.
+      const hook = req.method === 'POST' && /^\/api\/hooks\/([a-z0-9][a-z0-9-]{0,40})$/.exec(path);
+      if (hook) {
+        if (!isLoopback(req.headers.host) || req.headers.origin || req.headers['sec-fetch-site']) return json(res, 403, { error: 'Not allowed' });
+        const secret = String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''); return json(res, 202, await office.hook(hook[1], secret, await requestBody(req), req.headers['idempotency-key']));
+      }
       if (refused(req, res, token)) return undefined;
       if (path === '/api/health') return json(res, 200, { app: 'maverick-hq', pid: process.pid, root, version: packageVersion });
       if (path === '/api/project') return json(res, 200, { name: basename(root), root, version: packageVersion });

@@ -102,6 +102,14 @@ The **backlog** is for ideas. Nothing in it runs or costs anything until you sta
 A bot reads the whole text of an issue. HQ marks it as somebody else's words, which helps but is no guarantee. Read an issue before you hand it to a bot that can edit.
 :::
 
+## Flows and routines
+
+Press **Flows** to draw work that always goes the same way: a bot looks, a condition decides, another bot fixes, you approve. Run it by hand, or let an hour, a commit or a message start it.
+
+<LensShot src="hq-flow" caption="A flow, with the bots that do each step." />
+
+See [Flows and routines](./flows.md), and [Connections](./connections.md) to send results to Slack, GitHub, your phone and others.
+
 ## When a bot needs you
 
 It walks to your desk, and the **Needs you** tab lists it. There are three kinds:

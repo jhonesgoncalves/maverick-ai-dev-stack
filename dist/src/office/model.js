@@ -78,6 +78,7 @@ export const replySchema = z.object({
   files: list(z.string().max(300), 200),
   remember: list(z.string().trim().min(1).max(LIMITS.noteLength), 5),
   verdict: z.enum(['approve', 'changes']).optional().catch(undefined),
+  data: z.record(z.string().max(40), z.unknown()).catch({}),
   delegate: list(z.object({ to: z.string().min(1).max(60), title: z.string().trim().min(1).max(120), brief: z.string().trim().min(1).max(6000), after: list(z.number().int().min(0).max(20), 8).optional() }), 8)
 });
 
@@ -106,4 +107,19 @@ export function activityOf(name = '') {
   if (/edit|write|patch|replace|create|file_change|notebook/.test(tool)) return 'writing';
   if (/bash|shell|exec|command|terminal|run/.test(tool)) return 'running';
   return 'reading';
+}
+
+/** What a flow asked a bot to fill in, with its types, and the names of what is missing. Nothing is guessed. */
+export function readFields(fields, data) {
+  const values = {}, missing = [];
+  for (const { key, type, options } of fields) {
+    const given = data?.[key]; let value;
+    if (type === 'text') value = typeof given === 'string' ? given.slice(0, 20000) : given === undefined || given === null ? undefined : JSON.stringify(given).slice(0, 20000);
+    else if (type === 'number') { const parsed = given === null || given === '' || typeof given === 'boolean' ? NaN : Number(given); value = Number.isFinite(parsed) ? parsed : undefined; }
+    else if (type === 'yes-no') value = typeof given === 'boolean' ? given : /^(yes|true)$/i.test(given) ? true : /^(no|false)$/i.test(given) ? false : undefined;
+    else if (type === 'list') value = Array.isArray(given) ? given.slice(0, 100) : undefined;
+    else value = options.find(option => option.toLowerCase() === String(given ?? '').trim().toLowerCase());
+    if (value === undefined) missing.push(key); else values[key] = value;
+  }
+  return { values, missing };
 }

@@ -1,12 +1,14 @@
 import {
   main
-} from "./chunk-MJZJE3QF.js";
+} from "./chunk-5AWJAFYX.js";
 import {
   EXTRAS,
+  FLOW_LIMITS,
   HAIRS,
   HAIR_COLORS,
   IDEAS,
   KINDS,
+  KINDS2,
   MISSIONS,
   ROLES,
   ROUTINE_EVERY,
@@ -17,7 +19,7 @@ import {
   createOffice,
   createStore,
   readExplainBack
-} from "./chunk-V6CSKYJV.js";
+} from "./chunk-E2ZJHTZH.js";
 import {
   autoApproves,
   findFlow,
@@ -26,7 +28,7 @@ import {
   runFlow,
   selectSubtask,
   startAgentRun
-} from "./chunk-2MD2KQHR.js";
+} from "./chunk-C7EVUOWF.js";
 import {
   AGENT_STAGES,
   RECOMMENDED,
@@ -435,7 +437,7 @@ function createAgentHub({ cwd, main: main2, broadcast = () => {
 }
 
 // src/lens/hq-office.js
-var CATALOG = { missions: MISSIONS, roles: ROLES, teams: TEAMS, ideas: IDEAS, themes: THEMES, look: { kind: KINDS, skin: SKINS, hair: HAIRS, hairColor: HAIR_COLORS, shirt: SHIRTS, extra: EXTRAS }, every: ROUTINE_EVERY };
+var CATALOG = { missions: MISSIONS, roles: ROLES, teams: TEAMS, ideas: IDEAS, themes: THEMES, look: { kind: KINDS, skin: SKINS, hair: HAIRS, hairColor: HAIR_COLORS, shirt: SHIRTS, extra: EXTRAS }, every: ROUTINE_EVERY, steps: Object.fromEntries(Object.entries(KINDS2).map(([id, kind]) => [id, { title: kind.title, config: kind.config.parse({}) }])), flowLimits: FLOW_LIMITS };
 var pick = (body, keys) => Object.fromEntries(keys.filter((key) => key in body).map((key) => [key, body[key]]));
 var BOT = ["id", "name", "role", "room", "lead", "look", "provider", "model", "effort", "permission", "workspace", "reviewer", "routines", "enabled", "instructions", "checks", "skills", "dailyRuns"];
 var SETTINGS = ["name", "theme", "mode", "concurrency", "dailyJobs", "dailyCostUsd", "minutesPerJob", "approveDelegatedWrites", "reviewRounds", "checkRounds", "linkDependencies", "copyFiles", "layout", "knowledge"];
@@ -477,6 +479,25 @@ function createOfficeHub({ cwd, broadcast, options = {} }) {
     stop: (o) => o.stopAll(),
     settings: (o, b) => o.saveSettings(pick(b, SETTINGS)),
     note: (o, b) => o.addNote(b.id, b.text),
+    flow: (o, b) => o.flows.save(b.flow, { create: b.create === true, base: typeof b.base === "string" ? b.base : null }),
+    "flow/remove": (o, b) => o.flows.remove(b.id),
+    "flow/turn": (o, b) => o.flows.turn(b.id, b.on === true),
+    "flow/run": (o, b) => o.flows.launch(b.id, { inputs: b.inputs || {}, pins: b.pins === true }),
+    "flow/test": (o, b) => o.flows.test(b.id, b.node),
+    "flow/replay": (o, b) => o.flows.replay(b.run, b.node),
+    "flow/pin": (o, b) => o.flows.pin(b.id, b.node, b.on === true, b.output),
+    "flow/library": (o, b) => o.flows.entry(b.id),
+    "flow/import": (o, b) => o.flows.bring(b.flow),
+    "flow/draft": (o, b) => o.flows.draft(b.text),
+    "flow/review": (o, b) => o.flows.review(b.flow),
+    "flow/tidy": (o, b) => o.flows.tidy(b.flow),
+    "flow/times": (o, b) => o.flows.times(b.schedule || {}),
+    "flow/answer": (o, b) => o.flows.answer(b.run, b.step, b.button, b.text),
+    "flow/cancel": (o, b) => o.flows.cancel(b.run),
+    connection: (o, b) => o.flows.connect(pick(b, ["id", "service", "name", "values"])),
+    "connection/remove": (o, b) => o.flows.disconnect(b.id),
+    "connection/test": (o, b) => o.flows.check(b.id),
+    "connection/chats": (o, b) => o.flows.chats(b.id),
     "note/remove": (o, b) => o.forget(b.id, b.note)
   };
   const gets = {
@@ -488,6 +509,9 @@ function createOfficeHub({ cwd, broadcast, options = {} }) {
     issues: (o) => o.listIssues(),
     export: (o) => o.exportTeam(),
     notes: (o, q) => o.notes(q.get("id")),
+    flows: (o) => o.flows.overview(),
+    flow: (o, q) => o.flows.detail(q.get("id")),
+    "flow/log": (o, q) => o.flows.run(q.get("id")),
     replay: (o, q) => o.replay(String(q.get("day") || ""))
   };
   return {
@@ -498,6 +522,7 @@ function createOfficeHub({ cwd, broadcast, options = {} }) {
       return handler(await open(), method === "POST" ? await body() : query);
     },
     open,
+    hook: async (id, token, body, key) => (await open()).flows.hook(id, token, body, key),
     file: async (id, name) => (await open()).file(id, name),
     async close() {
       if (opening) await opening.catch(() => {
@@ -605,6 +630,12 @@ data: ${JSON.stringify(data)}
   const server = createServer(async (req, res) => {
     const url = new URL2(req.url || "/", "http://localhost"), path = url.pathname;
     try {
+      const hook = req.method === "POST" && /^\/api\/hooks\/([a-z0-9][a-z0-9-]{0,40})$/.exec(path);
+      if (hook) {
+        if (!isLoopback(req.headers.host) || req.headers.origin || req.headers["sec-fetch-site"]) return json(res, 403, { error: "Not allowed" });
+        const secret = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+        return json(res, 202, await office.hook(hook[1], secret, await requestBody(req), req.headers["idempotency-key"]));
+      }
       if (refused(req, res, token)) return void 0;
       if (path === "/api/health") return json(res, 200, { app: "maverick-hq", pid: process.pid, root, version: packageVersion });
       if (path === "/api/project") return json(res, 200, { name: basename(root), root, version: packageVersion });

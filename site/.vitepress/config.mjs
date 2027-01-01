@@ -45,7 +45,7 @@ export default defineConfig({
     ],
     sidebar: {
       '/hq/': [
-        { text: 'Maverick HQ', items: [{ text: 'Tour', link: '/hq/' }, ...items('/hq', [['bots', 'Configure your bots']])] },
+        { text: 'Maverick HQ', items: [{ text: 'Tour', link: '/hq/' }, ...items('/hq', [['flows', 'Flows and routines'], ['connections', 'Connections'], ['bots', 'Configure your bots']])] },
         { text: 'Related', items: items('/lens', [['agents', 'Agents and trust'], ['security', 'Security model']]).concat([{ text: 'CLI reference', link: '/reference/cli' }]) }
       ],
       '/lens/': [

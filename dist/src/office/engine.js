@@ -13,10 +13,14 @@ import { runAgent } from '../runtime/session.js';
 import { git } from '../loop/git.js';
 import { desktop, push, pushTarget } from './alerts.js';
 import { guessRole, MISSIONS, ROLES, TEAMS } from './catalog.js';
+import { executeCommand } from '../core/project-tools.js';
 import { failureReport, furnish, runChecks } from './checks.js';
 import { FILE_TYPES, fill, issueText, limitedUntil, readFiles, readIssues, readSkills, validMission, writeFiles } from './desk.js';
-import { activityOf, ID, LIMITS, lookFor, parseReply, slugify } from './model.js';
-import { draftPrompt, jobPrompt, meetingPrompt } from './prompt.js';
+import { KINDS as STEPS, repairIds, tidy, validFlow } from './flow-model.js';
+import { FLOWS, fromLibrary } from './flow-library.js';
+import { createFlows } from './flows.js';
+import { activityOf, ID, LIMITS, lookFor, parseReply, readFields, slugify } from './model.js';
+import { draftPrompt, flowPrompt, jobPrompt, meetingPrompt } from './prompt.js';
 import { rehearse, rehearsedMinutes, rehearsedSpeech } from './rehearsal.js';
 import { createStore, day, validBot, validSettings } from './store.js';
 import { applyBranch, branchPatch, branchStat, closeWorkspace, commitWorkspace, deleteBranch, headOf, mergeBranch, moveBranch, openWorkspace, unapply } from './workspace.js';
@@ -34,14 +38,14 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 const clip = (value, max) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > max ? `${text.slice(0, max - 1)}…` : text; };
 const body = (value, max = 12000) => { const text = typeof value === 'string' ? value.trim().slice(0, max) : ''; if (!text) throw fail('Write what you want first.'); return text; };
 
-export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () => new Date(), run = runAgent, watched = () => false, issues = readIssues, notifier = { desktop, push } }) {
+export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () => new Date(), run = runAgent, watched = () => false, issues = readIssues, notifier = { desktop, push }, request = {}, idle = false }) {
   const store = createStore(cwd);
   let local = await store.local(), settings = null, settingsProblem = null, team = new Map(), problems = [];
   const jobs = new Map(), presence = new Map(), active = new Map(), feed = [], noteCount = new Map();
   let saveProblem = null, stateProblem = null, days = {}, paused = false, notice = null, closed = false, owner = false, saveTimer = null, ticking = false, again = false, pauseReason = null;
   const locked = new Set(); // jobs whose branch is being applied, pushed or moved
   const held = new Map(); // engine id -> when its plan limit ends
-  let defaultEngine = null, lastCommit = null;
+  let defaultEngine = null, lastCommit = null, flows = null;
   /** office.json as it is now. While it cannot be read, the last good one stays in use. */
   async function loadSettings() { try { settings = await store.settings(); settingsProblem = null; } catch (error) { settings ??= validSettings({ mode: 'rehearsal' }); /* never live on settings nobody could read */ settingsProblem = `office.json: ${error.message}`; } }
   await loadSettings();
@@ -62,7 +66,7 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     const settled = [...jobs.values()].filter(job => SETTLED.has(job.status)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     // A settled job goes only when nothing open still refers to its mission.
     const open = new Set([...jobs.values()].filter(job => !SETTLED.has(job.status)).map(job => job.mission));
-    for (const job of settled.slice(0, Math.max(0, settled.length - KEEP_JOBS))) if (!open.has(job.mission) && job.branch?.state !== 'open') jobs.delete(job.id);
+    for (const job of settled.slice(0, Math.max(0, settled.length - KEEP_JOBS))) if (!open.has(job.mission) && job.branch?.state !== 'open' && !flows?.holds(job.id)) jobs.delete(job.id);
     return { version: 1, jobs: [...jobs.values()], days: Object.fromEntries(Object.entries(days).sort().slice(-90)), paused, pauseReason, ticked: [...ticked], armed: [...armed], held: [...held], lastCommit };
   };
   const save = () => { if (!closed && owner) saveTimer ??= setTimeout(() => { saveTimer = null; store.saveState(snapshotState()).then(() => { saveProblem = null; }, error => { saveProblem = `The office cannot save its jobs: ${error.message}`; emit({ kind: 'team' }); }); }, 250); };
@@ -74,13 +78,12 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     feed.push(event); if (feed.length > FEED) feed.shift();
     log(event); emit({ kind: 'feed', event });
   }
-  /** Tells you away from the page: only when nobody is looking at it, and only what you can act on. */
-  function alert(what, job) {
-    if (job.mode === 'rehearsal' || watched()) return;
-    const title = `${nameOf(job.agent)} ${what}`, text = clip(job.title, 90);
+  function reach(title, text) {
     if (local.desktop !== false) notifier.desktop(title, text);
     if (local.pushUrl) Promise.resolve(notifier.push(local.pushUrl, title, text)).then(() => { local.pushProblem = null; }, error => { local.pushProblem = error.message; });
   }
+  /** Tells you away from the page: only when nobody is looking at it, and only what you can act on. */
+  function alert(what, job) { if (job.mode !== 'rehearsal' && !watched()) reach(`${nameOf(job.agent)} ${what}`, clip(job.title, 90)); }
   function setPresence(id, state, activity = '', extra = {}) {
     const before = presence.get(id), next = { state, activity: clip(activity, 90), since: before?.state === state ? before.since : now().toISOString(), ...extra };
     if (before && before.state === next.state && before.activity === next.activity && before.job === next.job && before.speaking === next.speaking) return;
@@ -89,8 +92,9 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
   }
   const jobsOf = id => [...jobs.values()].filter(job => job.agent === id);
   /** A bot at rest still shows what it is waiting for: a human, or teammates. */
+  const livesOf = id => [...new Set(active.values())].filter(live => (live.job.kind === 'meeting' ? live.job.participants.includes(id) : live.job.agent === id)), working = id => livesOf(id).length > 0;
   function rest(id) {
-    if (active.has(id)) return;
+    if (working(id)) return;
     const bot = team.get(id); if (!bot) { presence.delete(id); return; }
     if (!bot.enabled) return setPresence(id, 'off', 'Off duty');
     const mine = jobsOf(id), asking = mine.find(job => job.status === 'needs-you'), failed = mine.filter(job => job.status === 'failed' && !job.seen).at(-1), waiting = mine.find(job => job.status === 'waiting');
@@ -101,9 +105,9 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
   }
   const settleAll = () => { for (const id of team.keys()) rest(id); };
   const light = job => ({ ...job, thread: undefined, messages: job.thread.length, last: clip(job.thread.at(-1)?.text, 220), branch: job.branch && { ...job.branch, files: undefined, turns: undefined, turnCount: job.branch.turns?.length || 0, fileCount: job.branch.files?.length || 0 }, checks: job.checks?.map(({ output: _output, ...check }) => check) });
-  const touch = job => { job.updatedAt = now().toISOString(); save(); emit({ kind: 'job', job: light(job), today: totals() }); };
+  const touch = job => { job.updatedAt = now().toISOString(); save(); emit({ kind: 'job', job: light(job), today: totals() }); if (job.flow) globalThis.queueMicrotask(() => flows?.jobChanged(flowJob(job))); };
   const post = (job, from, text, extra = {}) => { job.thread.push({ from, text: String(text).slice(0, 40000), at: now().toISOString(), ...extra }); if (job.thread.length > 200) job.thread.splice(1, job.thread.length - 200); };
-  const nameOf = id => (id === 'you' ? 'Human' : id === 'office' ? 'Office' : id === 'routine' ? 'Routine' : team.get(id)?.name || id);
+  const nameOf = id => (id === 'you' ? 'Human' : id === 'office' ? 'Office' : id === 'routine' ? 'Routine' : id === 'flow' ? 'Flow' : team.get(id)?.name || id);
   const totals = () => { const { bots: _bots, ...sum } = today(); return sum; };
   const today = () => (days[day(now())] ||= { jobs: 0, cost: 0, tokens: 0 });
   /** What a bot did today, for the numbers and its own limit. */
@@ -120,12 +124,12 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     jobs.set(id, job); return job;
   }
   const attach = async (job, files) => { const saved = await writeFiles(store.files(job.id), files); return saved.map(file => ({ ...file, path: relative(cwd, join(store.files(job.id), file.name)) })); };
-  async function create({ agent, text, title, files, later = false, source }) {
+  async function create({ agent, text, title, files, later = false, source, outside = false }) {
     requireOwner();
     const target = agent ? bot(agent) : [...team.values()].find(item => item.lead && item.enabled) || [...team.values()].find(item => item.enabled);
     if (!target) throw fail('Hire a bot first.');
     if (!later && !target.enabled) throw fail(`${target.name} is off duty. Turn them on first.`);
-    const ready = readFiles(files), job = newJob({ agent: target.id, text: body(text), title, ...(source && { source }) });
+    const ready = readFiles(files), job = newJob({ agent: target.id, text: body(text), title, ...(source && { source }), ...(outside && { outside: true }) });
     // Out of the queue until its files are written.
     job.status = 'backlog'; if (ready.length) { try { job.thread[0].files = await attach(job, ready); } catch (error) { jobs.delete(job.id); throw error; } }
     if (later) { touch(job); return light(job); }
@@ -144,13 +148,13 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
   async function listIssues() { const known = new Set([...jobs.values()].map(job => job.source?.url)); return { issues: (await issues(cwd)).map(({ body: text, ...issue }) => ({ ...issue, excerpt: clip(text, 160), here: known.has(issue.url) })) }; }
   /** How many runs a job takes from one bot: in a meeting, its turns, and the minutes for whoever leads. */
   const turnsOf = (job, id) => (job.kind === 'meeting' ? job.plannedRounds + (job.agent === id ? 1 : 0) : 1);
-  function meeting({ bots: ids, text, rounds }) {
+  function meeting({ bots: ids, text, rounds }, flow = null) {
     requireOwner();
     const people = [...new Set(Array.isArray(ids) ? ids : [])].map(bot);
     if (people.length < 2 || people.length > LIMITS.meetingBots) throw fail(`A meeting has 2 to ${LIMITS.meetingBots} bots.`);
     if (people.some(person => !person.enabled)) throw fail('Everyone invited has to be on duty.');
     const planned = { kind: 'meeting', agent: people[0].id, plannedRounds: Math.min(3, Math.max(1, Math.trunc(Number(rounds)) || 1)) }, short = people.find(person => person.dailyRuns && turnsOf(planned, person.id) > person.dailyRuns); if (short) throw fail(`${short.name} may run ${short.dailyRuns} times a day and this meeting needs ${turnsOf(planned, short.id)}.`);
-    const job = newJob({ agent: people[0].id, kind: 'meeting', text: body(text), participants: people.map(person => person.id), plannedRounds: Math.min(3, Math.max(1, Math.trunc(Number(rounds)) || 1)), proposals: [] });
+    const job = newJob({ agent: people[0].id, kind: 'meeting', text: body(text), participants: people.map(person => person.id), plannedRounds: Math.min(3, Math.max(1, Math.trunc(Number(rounds)) || 1)), proposals: [], ...(flow && { flow, from: 'flow', rehearse: flow.rehearse, ...(flow.outside && { outside: true }) }) });
     say('meeting', { bot: people[0].id, with: job.participants, job: job.id, title: job.title }); touch(job); tick(); return light(job);
   }
   /** Starts a job suggested in a meeting; each suggestion starts once. */
@@ -158,7 +162,7 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     requireOwner();
     const source = get(id), proposal = source.proposals?.[Number(index)];
     if (!proposal || proposal.job) throw fail('That suggestion was already used.');
-    const job = newJob({ agent: bot(proposal.to).id, title: proposal.title, text: `${proposal.brief}\n\n(Agreed in the meeting "${source.title}". Minutes: ${source.result?.summary || ''})` });
+    const job = newJob({ agent: bot(proposal.to).id, title: proposal.title, text: `${proposal.brief}\n\n(Agreed in the meeting "${source.title}". Minutes: ${source.result?.summary || ''})`, ...(source.outside && { outside: true }) });
     proposal.job = job.id; say('assigned', { bot: job.agent, job: job.id, title: job.title }); touch(source); touch(job); tick(); return light(job);
   }
   /** You asked for this run yourself: it is no longer part of a rehearsal, nor something only a bot wanted. */
@@ -200,10 +204,10 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
 
   /** Ends a job and tells whoever waits for it. */
   function finish(job, status, { error = null } = {}) {
-    job.status = status; job.error = error; job.ask = null; job.seen = false; job.endedAt = now().toISOString();
-    if (status === 'done') { if (job.mode === 'live' && !job.counted) { job.counted = true; tally(job.agent, 'done'); } say('done', { bot: job.agent, job: job.id, title: job.title, text: clip(job.result?.summary, 160) }); if (!job.parent) alert('finished', job); }
-    if (status === 'failed') { if (job.mode === 'live') tally(job.agent, 'failed'); say('failed', { bot: job.agent, job: job.id, title: job.title, text: clip(error, 160) }); if (!job.parent) alert('got stuck', job); }
-    touch(job); rest(job.agent);
+    job.status = status; job.error = error; job.ask = null; job.seen = Boolean(job.flow); job.endedAt = now().toISOString();
+    if (status === 'done') { if (job.mode === 'live' && !job.counted) { job.counted = true; tally(job.agent, 'done'); } say('done', { bot: job.agent, job: job.id, title: job.title, text: clip(job.result?.summary, 160) }); if (!job.parent && !job.flow) alert('finished', job); }
+    if (status === 'failed') { if (job.mode === 'live') tally(job.agent, 'failed'); say('failed', { bot: job.agent, job: job.id, title: job.title, text: clip(error, 160) }); if (!job.parent && !job.flow) alert('got stuck', job); }
+    touch(job); rest(job.agent); if (!job.flow && !job.parent && job.kind === 'job') flows?.jobEnded({ ...light(job), name: nameOf(job.agent), text: job.thread.findLast(message => message.from === job.agent)?.text || '' });
     const parent = job.parent && jobs.get(job.parent);
     if (parent?.status === 'waiting' && !job.orphan) { say('returned', { bot: job.agent, to: parent.agent, job: job.id, title: job.title }); resume(parent); }
     tick();
@@ -244,12 +248,12 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
       const size = [...jobs.values()].filter(item => item.mission === job.mission).length;
       const reason = !target ? 'nobody here has that id' : !target.enabled ? 'off duty' : above.includes(target.id) ? 'already part of this chain' : job.depth + 1 >= LIMITS.depth ? `hand-offs stop at ${LIMITS.depth} levels` : size >= LIMITS.jobsPerMission ? `a mission has at most ${LIMITS.jobsPerMission} jobs` : null;
       if (reason) { refused.push(`${request.to} (${request.title}): ${reason}`); continue; }
-      const child = newJob({ agent: target.id, title: request.title, text: request.brief, from: job.agent, parent: job, after: (request.after || []).filter(at => positions.has(at)).map(at => positions.get(at)) });
+      const child = newJob({ agent: target.id, title: request.title, text: request.brief, from: job.agent, parent: job, ...(job.outside && { outside: true }), after: (request.after || []).filter(at => positions.has(at)).map(at => positions.get(at)) });
       positions.set(index, child.id); created.push(child);
       say('delegated', { bot: job.agent, to: target.id, job: child.id, title: child.title });
       // A worker's words must not put unattended edits in your files: you approve those.
       const risky = writesProject(target) || target.permission === 'full';
-      if (risky && settings.approveDelegatedWrites && job.mode !== 'rehearsal') ask(child, 'approve', `${nameOf(job.agent)} wants ${target.name} to do this with ${target.permission} access${target.workspace === 'project' ? ' in your project folder' : ' on a branch'}.`);
+      if ((risky ? settings.approveDelegatedWrites || job.outside : job.outside && target.permission !== 'read-only') && job.mode !== 'rehearsal') ask(child, 'approve', `${nameOf(job.agent)} wants ${target.name} to do this with ${target.permission} access${target.workspace === 'project' ? ' in your project folder' : ' on a branch'}.`);
       else touch(child);
     }
     if (refused.length) post(job, 'office', `Not handed over:\n${refused.map(item => `- ${item}`).join('\n')}`);
@@ -292,8 +296,8 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     job.mode = await modeOf(job); const rehearsal = job.mode === 'rehearsal';
     signal.throwIfAborted();
     live.counted = true; if (!rehearsal) today().jobs++;
-    const readOnly = person.permission === 'read-only' || job.kind === 'review';
-    const reviewed = job.kind === 'review' ? jobs.get(job.parent)?.branch : null, ownBranch = !readOnly && person.workspace === 'branch';
+    const readOnly = person.permission === 'read-only' || job.kind === 'review' || Boolean(job.readOnly);
+    const built = job.flow && readOnly ? jobs.get(job.after[0])?.branch : null, reviewed = job.kind === 'review' ? jobs.get(job.parent)?.branch : built?.state === 'open' && built.files?.length ? built : null, ownBranch = !readOnly && person.workspace === 'branch';
     let space = null, result = null, failure = null; job.checks = null;
     try {
       const upstream = job.after.map(id => jobs.get(id)).filter(Boolean), config = await loadConfig(cwd);
@@ -352,6 +356,7 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
   }
 
   function outcome(job, result, person) {
+    if (result.text) result = { ...result, text: flows.scrub(result.text) };
     const { reply: answer, prose } = parseReply(result.text);
     if (!result.ok) {
       const error = result.problems.join('; ') || 'The run failed.', until = limitedUntil(error, now());
@@ -363,8 +368,14 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     const summary = answer?.summary || clip(prose, 400) || 'Finished without a message.';
     post(job, job.agent, prose || summary, job.mode === 'rehearsal' ? { rehearsal: true } : {});
     job.result = { summary, files: answer?.files || [], ...(answer?.verdict && { verdict: answer.verdict }) };
-    if (answer?.remember.length && job.mode === 'live') remember(job.agent, answer.remember, job.id).catch(() => {});
+    // Words from outside leave nothing behind that a later job would trust.
+    if (answer?.remember.length && job.mode === 'live' && !job.outside) remember(job.agent, answer.remember, job.id).catch(() => {});
     if (job.kind === 'review') { if (!answer?.verdict) { job.result.verdict = undefined; return finish(job, 'failed', { error: 'The review ended without a verdict.' }); } return finish(job, 'done'); }
+    if (job.fields?.length && (!answer || answer.status === 'done') && !answer?.delegate.length) {
+      const { values, missing } = readFields(job.fields, answer?.data);
+      if (missing.length) { if ((job.asked = (job.asked || 0) + 1) > 1) return finish(job, 'failed', { error: `The answer came without ${missing.join(', ')}.` }); post(job, 'office', `Your block has no usable value for: ${missing.join(', ')}. Answer again, with all of "data" filled in.`); return requeue(job); }
+      job.result.data = values;
+    }
     if (answer && answer.status !== 'done') return ask(job, 'question', answer.questions[0] || summary, answer.questions);
     if (answer?.delegate.length) {
       const children = delegate(job, answer.delegate);
@@ -413,13 +424,14 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     job.result = { summary: answer?.summary || clip(prose, 400), files: [] };
   }
 
-  async function launch(job) {
+  async function launch(job, keys) {
     const people = job.kind === 'meeting' ? job.participants : [job.agent], live = { job, person: team.get(job.agent), controller: new globalThis.AbortController(), events: [] };
-    for (const id of people) { active.set(id, live); setPresence(id, job.kind === 'meeting' ? 'meeting' : 'thinking', job.title, { job: job.id }); }
+    for (const key of keys) active.set(key, live);
+    for (const id of people) { setPresence(id, job.kind === 'meeting' ? 'meeting' : 'thinking', job.title, { job: job.id }); }
     job.status = 'running'; job.hold = null; job.startedAt = now().toISOString(); job.endedAt = null; touch(job); say('started', { bot: job.agent, job: job.id, title: job.title });
     let result = null, error = null;
     try { if (job.kind === 'meeting') await runMeeting(job, live); else result = await startJob(job, live); } catch (caught) { error = caught; }
-    for (const id of people) active.delete(id);
+    for (const key of keys) active.delete(key);
     if (closed || live.reason === 'lost') return; // whoever has the office now runs this job
     if (live.reason === 'stop') { job.status = 'queued'; job.startedAt = null; touch(job); } else if (live.reason === 'cancel') finish(job, 'cancelled', { error: 'You cancelled it.' });
     else if (error) { const until = job.kind === 'meeting' && job.mode === 'live' && limitedUntil(error.message, now()); if (until && job.engine && (job.holds = (job.holds || 0) + 1) <= 12) { held.set(job.engine, until.toISOString()); job.thread.length = 1; requeue(job); } else finish(job, 'failed', { error: error.message }); }
@@ -434,9 +446,14 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     if (ledger.jobs + starting >= settings.dailyJobs) return `Today's limit of ${settings.dailyJobs} runs is reached. Queued jobs start tomorrow, or raise the limit in Settings.`;
     return settings.dailyCostUsd && ledger.cost >= settings.dailyCostUsd ? `Today's budget of $${settings.dailyCostUsd} is spent. Queued jobs start tomorrow, or raise it in Settings.` : null;
   }
+  /** A bot does one job at a time, except the items of a flow's list: those may run side by side, each on its own branch. */
+  function seat(job) {
+    const mine = livesOf(job.agent); if (!mine.length) return job.agent; if (!(job.copies > 1) || mine.length >= job.copies || writesProject(team.get(job.agent)) || mine.some(live => live.job.flow?.run !== job.flow.run || live.job.flow?.step !== job.flow.step)) return null;
+    for (let n = 1; n <= job.copies; n++) { const key = n > 1 ? `${job.agent}~${n}` : job.agent; if (!active.has(key)) return key; } return null;
+  }
   /** Starts everything that can start. Re-entrant calls collapse into one more pass. */
   function tick() {
-    if (closed || paused || !owner) return;
+    if (closed || paused || idle || !owner) return;
     if (ticking) { again = true; return; }
     ticking = true;
     try {
@@ -456,9 +473,10 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
           if (settings.mode !== 'rehearsal' && ledger.jobs + [...running].filter(live => !live.counted).length >= settings.dailyJobs) { again = true; break; }
           const people = job.kind === 'meeting' ? job.participants : [job.agent];
           // A bot whose file is missing or broken for now keeps its queue; removing a bot cancels its jobs.
-          if (locked.has(job.id) || people.some(id => active.has(id) || !team.get(id)?.enabled)) continue;
+          if (locked.has(job.id) || people.some(id => !team.get(id)?.enabled)) continue;
+          const keys = job.kind === 'meeting' ? people : [seat(job)]; if (keys.some(key => !key || active.has(key)) || (job.kind === 'meeting' && people.some(working))) continue;
           if (settings.mode !== 'rehearsal' && !job.rehearse) {
-            const stopped = people.map(id => held.get(team.get(id).provider || (id === job.agent && job.engine) || defaultEngine)).find(Boolean), full = people.find(id => team.get(id).dailyRuns && (ledger.bots?.[id]?.runs || 0) + turnsOf(job, id) > team.get(id).dailyRuns), why = stopped ? { kind: 'engine', until: stopped } : full ? { kind: 'limit', bot: full } : null;
+            const stopped = people.map(id => held.get(team.get(id).provider || (id === job.agent && job.engine) || defaultEngine)).find(Boolean), full = people.find(id => team.get(id).dailyRuns && (ledger.bots?.[id]?.runs || 0) + livesOf(id).length + turnsOf(job, id) > team.get(id).dailyRuns), why = stopped ? { kind: 'engine', until: stopped } : full ? { kind: 'limit', bot: full } : null;
             if (JSON.stringify(job.hold || null) !== JSON.stringify(why)) { job.hold = why; emit({ kind: 'job', job: light(job) }); } if (why) continue;
           }
           const needed = job.after.map(id => jobs.get(id)).filter(Boolean), broken = needed.find(item => ['failed', 'cancelled'].includes(item.status));
@@ -466,7 +484,7 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
           if (needed.some(item => item.status !== 'done')) continue;
           // Two bots never write in your project folder at the same time.
           if (job.kind === 'job' && writesProject(team.get(job.agent)) && [...running].some(live => live.job.kind === 'job' && writesProject(team.get(live.job.agent) || {}))) continue;
-          launch(job); running.add(active.get(people[0]));
+          launch(job, keys); running.add(active.get(keys[0]));
         }
       } while (again);
     } finally { ticking = false; }
@@ -486,7 +504,7 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     if (next.reviewer && (next.reviewer === id || !team.has(next.reviewer))) throw fail('The reviewer has to be another bot in this office.');
     const { config } = await engineInfo();
     if (next.provider && !providersFor(config).some(provider => provider.id === next.provider)) throw fail(`There is no provider called ${next.provider}.`);
-    await store.saveBot(next); team.set(id, next);
+    const wereOn = flows.allOn(); await store.saveBot(next); team.set(id, next); await flows.keepOn(wereOn);
     if (input.routines) { for (const key of armed.keys()) if (key.startsWith(`${id}/`)) armed.delete(key); for (const routine of next.routines) if (routine.enabled) armed.set(keyOf(next, routine), fingerprint(next, routine)); await followCommits(); routines(); save(); } noteCount.set(id, noteCount.get(id) || 0);
     if (!existing) say('hired', { bot: id, title: `${next.name}, ${next.role}` });
     emit({ kind: 'team' }); rest(id); tick(); return next;
@@ -524,7 +542,7 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     settings = validSettings(Object.fromEntries(Object.entries({ ...settings, ...rest, version: 1 }).filter(([, value]) => value !== null)));
     await store.saveSettings(settings); emit({ kind: 'team' }); tick(); return settings;
   }
-  function pause(value) { requireOwner(); paused = Boolean(value); pauseReason = null; save(); emit({ kind: 'paused', paused, pauseReason }); if (!paused) tick(); return { paused }; }
+  function pause(value) { requireOwner(); paused = Boolean(value); pauseReason = null; save(); emit({ kind: 'paused', paused, pauseReason }); if (!paused) { tick(); flows?.resume(); } return { paused }; }
   /** Stops every run now. The jobs go back to the queue, which stays paused until you open it. */
   function stopAll() { requireOwner(); paused = true; pauseReason = 'You stopped everything. The jobs are back in the queue.'; const lives = new Set(active.values()); for (const live of lives) { live.reason ??= 'stop'; live.controller.abort(); } save(); emit({ kind: 'paused', paused, pauseReason }); return { stopped: lives.size }; }
   async function apply(id) {
@@ -536,23 +554,23 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     Object.assign(job.branch, { state: 'applied', applied: { from: job.branch.from, to: head, files: job.branch.files.length, turns: job.branch.turns || [], at: now().toISOString() }, from: head, turns: [], files: [], added: 0, deleted: 0 }); tally(job.agent, 'applied');
     say('applied', { bot: job.agent, job: job.id, title: job.title }); touch(job); return light(job);
   }
-  const idle = job => { if (job.status === 'running') throw fail('Wait for the run to finish first.', 409); };
+  const resting = job => { if (job.status === 'running') throw fail('Wait for the run to finish first.', 409); };
   /** One thing at a time with a branch: no run starts on it meanwhile, and no second action. */
   const alone = action => async (id, ...rest) => { const job = get(id); if (locked.has(job.id)) throw fail('Something is already happening with this change. Try again in a moment.', 409); locked.add(job.id); try { return await action(id, ...rest); } finally { locked.delete(job.id); tick(); } };
   /** Takes back the last change you applied, while those lines are still as it left them. */
   async function undo(id) {
-    requireOwner(); const job = get(id), last = job.branch?.applied; idle(job); if (!last?.to) throw fail('There is nothing to undo.');
+    requireOwner(); const job = get(id), last = job.branch?.applied; resting(job); if (!last?.to) throw fail('There is nothing to undo.');
     await unapply(cwd, last); tally(job.agent, 'applied', -1); const gone = job.branch.state === 'discarded'; Object.assign(job.branch, { from: last.from, applied: null, turns: gone ? [] : [...(last.turns || []), ...(job.branch.turns || [])] }); if (!gone) { job.branch.state = 'open'; Object.assign(job.branch, await branchStat(cwd, job.branch)); } say('undone', { bot: job.agent, job: job.id, title: job.title }); touch(job); return light(job);
   }
   /** Drops what the last run changed on its branch. */
   async function rewind(id) {
-    requireOwner(); const job = get(id), turns = job.branch?.turns || []; idle(job); if (job.branch?.state !== 'open' || !turns.length) throw fail('There is no earlier version to go back to.');
+    requireOwner(); const job = get(id), turns = job.branch?.turns || []; resting(job); if (job.branch?.state !== 'open' || !turns.length) throw fail('There is no earlier version to go back to.');
     if (job.pullRequest) throw fail('This branch is already pushed, so its history stays. Ask the bot to take the change back instead.');
     await moveBranch(cwd, job.branch.name, turns.at(-2)?.sha || job.branch.from); turns.pop(); Object.assign(job.branch, await branchStat(cwd, job.branch)); job.checks = null; job.reviewed = null; post(job, 'office', 'The human took back the last round of changes. The branch is as it was before it.'); touch(job); return light(job);
   }
   /** Pushes the branch and opens its pull request with the repository's own CLI. Only ever on your click. */
   async function pullRequest(id, { title, text, draft }) {
-    requireOwner(); const job = get(id); idle(job); if (!job.branch || job.branch.state === 'discarded' || !(job.branch.files.length || job.branch.applied)) throw fail('This job has no change to open a pull request with.');
+    requireOwner(); const job = get(id); resting(job); if (!job.branch || job.branch.state === 'discarded' || !(job.branch.files.length || job.branch.applied)) throw fail('This job has no change to open a pull request with.');
     const config = await loadConfig(cwd), space = await openWorkspace(cwd, { id: `${job.id}-1`, branch: job.branch.name });
     try { const opened = await openPullRequest(space.workdir, { task: job.id, title: clip(body(title || job.title), 200), body: String(text || job.result?.summary || '').slice(0, 20000), settings: { ...config.pr, commit: false, draft: Boolean(draft) }, timeoutMs: 120000 }); job.pullRequest = { url: opened.url, number: opened.number || null, opened: Boolean(opened.opened), reason: opened.reason || null, at: now().toISOString() }; } finally { await closeWorkspace(cwd, space.path).catch(() => {}); }
     say('pull-request', { bot: job.agent, job: job.id, title: job.title }); touch(job); return light(job);
@@ -612,7 +630,7 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     if (!owner) await hold();
     await loadTeam(); await loadSettings(); settleAll();
     const [{ config, ready }, knowledge, replayDays, missions, skills] = await Promise.all([engineInfo(), store.knowledge(), store.days(), store.missions(), readSkills(cwd)]);
-    return { settings, mode: await modeNow(), ready, owner, maxPermission: config.runtime?.maxPermission || 'edit', bots: [...team.values()].map(item => ({ ...item, notes: noteCount.get(item.id) || 0, waiting: item.routines.filter(routine => routine.enabled && !isArmed(item, routine)).map(routine => routine.id) })), problems: [...problems, ...missions.problems, settingsProblem, stateProblem, saveProblem].filter(Boolean), missions: missions.items, skills: skills.map(({ text: _text, ...skill }) => skill), alerts: { desktop: local.desktop !== false, push: local.pushUrl ? pushTarget(local.pushUrl).host : null, problem: local.pushProblem || null }, held: Object.fromEntries(held), jobs: [...jobs.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 300).map(light), presence: Object.fromEntries(presence), feed: [...feed], today: totals(), paused, pauseReason, notice, knowledge, replayDays, limits: LIMITS };
+    return { settings, mode: await modeNow(), ready, owner, maxPermission: config.runtime?.maxPermission || 'edit', bots: [...team.values()].map(item => ({ ...item, notes: noteCount.get(item.id) || 0, waiting: item.routines.filter(routine => routine.enabled && !isArmed(item, routine)).map(routine => routine.id) })), problems: [...problems, ...missions.problems, settingsProblem, stateProblem, saveProblem].filter(Boolean), missions: missions.items, skills: skills.map(({ text: _text, ...skill }) => skill), alerts: { desktop: local.desktop !== false, push: local.pushUrl ? pushTarget(local.pushUrl).host : null, problem: local.pushProblem || null }, held: Object.fromEntries(held), jobs: [...jobs.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 300).map(light), asks: flows.asks(), presence: Object.fromEntries(presence), feed: [...feed], today: totals(), paused, pauseReason, notice, knowledge, replayDays, limits: LIMITS };
   }
   async function detail(id, { last = false } = {}) {
     const job = get(id), turns = job.branch?.turns || [], from = last && turns.length > 1 ? turns.at(-2).sha : job.branch?.from, live = [...active.values()].find(item => item.job === job);
@@ -661,6 +679,54 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     for (const item of missions) await saveMission({ ...item, id: undefined, to: names.get(item.to) }); return { added: [...names.values()], missions: missions.length };
   }
 
+  /* ── Flows ────────────────────────────────────────────────────── */
+  /** What a flow may run: the project's checks and the scripts of its package, by name and never as free text. */
+  async function commandList() {
+    const config = await loadConfig(cwd), found = new Map(), stack = await detectStack(cwd); for (const item of selectVerificationCommands(stack, config)) found.set(item.cwd ? `${item.command} (${item.cwd})` : item.command, { command: item.command, cwd: item.cwd || '' });
+    const scripts = parseJson(await readFile(join(cwd, 'package.json'), 'utf8').catch(() => ''))?.scripts, manager = stack.ecosystems.find(item => item.id === 'node')?.packageManager || 'npm';
+    for (const name of Object.keys(scripts || {})) if (/^[\w:.-]{1,60}$/.test(name)) { const command = `${manager} run ${name}`; if (!found.has(command)) found.set(command, { command, cwd: '' }); }
+    return found;
+  }
+  flows = await createFlows({ cwd, root: store.root, emit, now, request, office: {
+    roles: ROLES, owned: () => owner && !closed && !idle, bots: () => [...team.values()], paused: () => paused, pace: () => pace, mode: modeNow, say, tell: (title, text) => { say('told', { title, text }); reach(title, text); }, alert: (who, what) => { if (!watched()) reach(who, what); },
+    commands: async () => [...(await commandList()).keys()], job: id => { const job = jobs.get(id); return job && flowJob(job); }, cancel: id => { if (owner && jobs.has(id)) cancel(id); },
+    spawn({ agent, title, text, fields, after = [], flow, copies, readOnly, rehearse: dry }) {
+      const person = bot(agent); if (!person.enabled) throw fail(`${person.name} is off duty.`); const job = newJob({ agent: person.id, title, text: body(text, 60000), from: 'flow', after, flow: { run: flow.run, step: flow.step, name: flow.name }, ...(fields?.length && { fields }), ...(copies > 1 && { copies }), ...(readOnly && { readOnly }), ...(flow.outside && { outside: true }), rehearse: Boolean(dry) });
+      say('assigned', { bot: person.id, job: job.id, title: job.title, flow: flow.name });
+      // Words from outside never start edits by themselves, whatever the bot may do.
+      if (flow.outside && person.permission !== 'read-only' && !readOnly && !dry) ask(job, 'approve', `The flow "${flow.name}" started from outside and wants ${person.name} to do this with ${person.permission} access.`); else touch(job); tick(); return job;
+    },
+    meeting: ({ flow, rehearse: dry, ...options }) => meeting(options, { run: flow.run, step: flow.step, name: flow.name, outside: flow.outside, rehearse: Boolean(dry) }),
+    async again(id, text) { const job = get(id); post(job, 'flow', text); job.rounds = 0; job.fixes = 0; job.rejections = 0; job.asked = 0; job.resumed = true; requeue(job); return flowJob(job); },
+    routines: () => [...team.values()].flatMap(person => person.routines.map(item => { const [hour, minute] = item.at.split(':').map(Number), days = item.every === 'weekday' ? [1, 2, 3, 4, 5] : item.every === 'week' ? [item.weekday] : [0, 1, 2, 3, 4, 5, 6]; return { bot: person.id, id: item.id, title: item.title, every: item.every, on: item.enabled && person.enabled && isArmed(person, item), schedule: item.every === 'commit' ? null : item.every === 'hour' ? { every: 'hour', minute, days } : { every: 'day', times: [`${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`], days } }; })),
+    backlog: options => create({ ...options, later: true }),
+    async useChange(id, action, title) { if (action === 'apply') { await alone(apply)(id); return ''; } const done = await alone(pullRequest)(id, { title }); if (!done.pullRequest?.url) throw fail(done.pullRequest?.reason || 'The pull request was not opened.'); return done.pullRequest.url; },
+    async command(name, { job: id, run: runId, minutes, signal }) {
+      const item = (await commandList()).get(name), options = { timeoutMs: minutes * 60000, signal }; if (!item) throw fail(`This project has no command "${name}".`); const branch = id && jobs.get(id)?.branch; if (!branch?.files?.length || branch.state !== 'open') { const done = await executeCommand(cwd, item.command, item.cwd, 20000, options); return { ok: done.ok, code: done.code ?? null, output: String(done.output || '').trim() }; }
+      const config = await loadConfig(cwd), space = await openWorkspace(cwd, { id: `${runId}-${randomUUID().slice(0, 4).replace(/\D/g, '7')}`, branch: branch.name, detach: true });
+      try { await furnish(cwd, { root: space.root, prefix: space.prefix, path: space.path, link: settings.linkDependencies && !config.loop?.setup?.length, files: settings.copyFiles }); const done = await executeCommand(space.workdir, item.command, item.cwd, 20000, options); return { ok: done.ok, code: done.code ?? null, output: String(done.output || '').trim() }; } finally { await closeWorkspace(cwd, space.path).catch(() => {}); }
+    }
+  } });
+  const flowJob = job => ({ ...job, text: job.thread.findLast(message => message.from === job.agent)?.text || job.result?.summary || '' });
+  /** Every flow action that changes something needs the office to be ours. */
+  const flowActions = Object.fromEntries(['save', 'remove', 'turn', 'launch', 'test', 'replay', 'pin', 'answer', 'cancel', 'entry', 'bring', 'connect', 'disconnect', 'check', 'chats', 'hook'].map(name => [name, (...args) => { requireOwner(); return flows[name](...args); }]));
+
+  /** A flow drafted from a sentence. Nothing is saved: it opens in the builder, where you read it first. */
+  async function draftFlow(description) {
+    const text = body(description, 3000), words = new Set(text.toLowerCase().match(/[\p{L}]{4,}/gu) || []), scored = FLOWS.map(entry => [entry, `${entry.name} ${entry.description}`.toLowerCase().match(/[\p{L}]{4,}/gu).filter(word => words.has(word)).length]).sort((a, b) => b[1] - a[1]);
+    const near = () => ({ flow: { ...fromLibrary(scored[0][0], { bots: [...team.values()], roles: ROLES }), description: text.slice(0, 400) }, source: 'library' }); requireOwner(); if (await modeNow() === 'rehearsal') return near();
+    const reached = overLimit(); if (reached) throw fail(reached, 409); const counted = { cost: 0, tokens: 0, runs: [], mode: 'live' }; today().jobs++; const around = await flows.overview(), known = [...(await commandList()).keys()];
+    const kinds = Object.entries(STEPS).filter(([id]) => id !== 'note').map(([id, kind]) => { const config = kind.config.parse({}); return `- ${id} (${kind.title}): ${JSON.stringify(config)} ports: ${kind.ports(config).join(', ')}`; }).join('\n');
+    // A draft that breaks the format gets one more try, with what was wrong.
+    for (let wrong = '', round = 0; round < 2; round++) {
+      if (round) { if (overLimit()) break; today().jobs++; }
+      const result = await callProvider({ person: { id: 'draft' }, permission: 'read-only', workdir: cwd, prompt: () => `${flowPrompt(text, { bots: [...team.values()], kinds, commands: known, connections: around.connections })}${wrong ? `\n\nYour last answer could not be used: ${wrong}. Answer again, with that fixed.` : ''}`, onEvent: () => {} }); count(counted, result); save();
+      const answer = result.ok && parseJson((result.text || '').match(/```(?:json)?\s*\n([\s\S]*?)```/)?.[1] || ''); if (!answer) { wrong = 'it had no json block'; continue; }
+      try { const flow = validFlow({ ...repairIds(answer), schema: undefined, id: slugify(answer.name || 'flow') }); if (flow.nodes.length < 2) throw new Error('it has no steps'); return { flow: { ...flow, layout: tidy(flow) }, source: 'model' }; } catch (error) { wrong = error.message; }
+    }
+    return near();
+  }
+
   async function open(locked = false) {
     owner = locked || await store.lock();
     await loadTeam();
@@ -671,24 +737,26 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     }
     days = state.days || {}; paused = Boolean(state.paused); pauseReason = state.pauseReason || null;
     for (const [key, slot] of state.ticked || []) ticked.set(key, slot);
-    for (const [key, value] of state.armed || []) armed.set(key, value);
+    // A state file that came with the repository was not written here, so it cannot switch routines on.
+    const foreign = (await git(cwd, ['ls-files', '--', join(store.state, 'jobs.json')])).stdout?.trim(); if (!foreign) for (const [key, value] of state.armed || []) armed.set(key, value);
     for (const [key, value] of state.held || []) held.set(key, value);
     lastCommit = state.lastCommit || null; await followCommits();
     // Work left from last time never starts spending on its own.
-    if ([...jobs.values()].some(job => job.status === 'queued') && !paused) { paused = true; pauseReason = 'There are jobs from last time in the queue. Open the office to go on.'; }
+    await flows.open();
+    if (!idle && ([...jobs.values()].some(job => job.status === 'queued') || (owner && flows.unfinished())) && !paused) { paused = true; pauseReason = 'There are jobs from last time in the queue. Open the office to go on.'; }
     feed.push(...(await store.events(day(now()))).filter(event => event.type !== 'presence').slice(-FEED));
-    settleAll(); routines(true); store.prune().catch(() => {}); if (owner) save();
+    settleAll(); routines(true); store.prune().catch(() => {}); if (owner) { save(); if (!paused) flows.resume(); }
   }
   await open();
   /** Keeps the lock while this is the office, and takes the office over once the other window is gone. */
   async function hold() {
     if (closed) return;
-    if (owner) { if (!await store.renew()) { owner = false; for (const live of new Set(active.values())) { live.reason = 'lost'; live.controller.abort(); } emit({ kind: 'team' }); } return; }
+    if (owner) { if (!await store.renew()) { owner = false; for (const live of new Set(active.values())) { live.reason = 'lost'; live.controller.abort(); } flows.halt(); emit({ kind: 'team' }); } return; }
     if (await store.lock()) { await open(true); emit({ kind: 'team' }); }
   }
   /** Where your branch is, looked at only when a routine waits for commits. Reading it costs nothing. */
   async function followCommits() { if (![...team.values()].some(person => person.routines.some(routine => routine.every === 'commit' && routine.enabled))) return; const head = await git(cwd, ['rev-parse', '-q', '--verify', 'HEAD']); if (head.ok) lastCommit = head.stdout.trim(); }
-  const timer = setInterval(() => { hold().then(followCommits).then(() => routines()).catch(() => {}); }, 20000); timer.unref();
+  const timer = setInterval(() => { hold().then(followCommits).then(() => routines()).then(() => flows.pulse()).catch(() => {}); }, 20000); timer.unref();
 
   function close() {
     if (closed) return;
@@ -696,8 +764,8 @@ export async function createOffice({ cwd, emit = () => {}, pace = 1, now = () =>
     if (owner) {
       try { mkdirSync(store.state, { recursive: true }); writeFileSync(join(store.state, 'jobs.json'), JSON.stringify(snapshotState())); rmSync(join(store.state, 'lock.json'), { force: true }); } catch { /* the folder is gone */ }
     }
-    closed = true; clearInterval(timer); clearTimeout(saveTimer);
+    flows.close(); closed = true; clearInterval(timer); clearTimeout(saveTimer);
     for (const live of new Set(active.values())) live.controller.abort();
   }
-  return { transcript, file, search, numbers, start, edit, drop, bringIssues, listIssues, undo: alone(undo), rewind: alone(rewind), pullRequest: alone(pullRequest), mission, saveMission, removeMission, alerts, testAlert, exportTeam, importTeam, followCommits, snapshot, detail, create, meeting, accept, reply, decide, retry, cancel, seen, saveBot, removeBot, hireTeam, saveSettings, pause, stopAll, apply: alone(apply), discard: alone(discard), draft, addNote, forget, notes: async id => { bot(id); return { notes: await store.notes(id) }; }, replay: async date => ({ day: date, events: await store.events(date) }), close, announce: url => store.announce(url), isOwner: () => owner, get team() { return team; }, routines, ID };
+  return { flows: { ...flowActions, overview: flows.overview, detail: flows.detail, run: flows.run, review: flows.review, tidy: flows.tidy, times: flows.times, draft: draftFlow, pulse: flows.pulse, waiting: flows.waiting }, transcript, file, search, numbers, start, edit, drop, bringIssues, listIssues, undo: alone(undo), rewind: alone(rewind), pullRequest: alone(pullRequest), mission, saveMission, removeMission, alerts, testAlert, exportTeam, importTeam, followCommits, snapshot, detail, create, meeting, accept, reply, decide, retry, cancel, seen, saveBot, removeBot, hireTeam, saveSettings, pause, stopAll, apply: alone(apply), discard: alone(discard), draft, addNote, forget, notes: async id => { bot(id); return { notes: await store.notes(id) }; }, replay: async date => ({ day: date, events: await store.events(date) }), close, announce: url => store.announce(url), isOwner: () => owner, get team() { return team; }, routines, ID };
 }

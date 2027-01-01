@@ -74,7 +74,7 @@ The built-in `pr` flow (`flow run pr <task>`) runs the whole step: it checks the
 
 ### Maverick HQ
 
-`hq` opens [Maverick HQ](../hq/index.md), an office where configurable AI bots work in parallel, in an app of its own. `hq start`, `hq stop` and `hq status` run it in the background, so bots and routines go on with the terminal and the browser closed. `--port <n>` chooses the port (default: the first free one from 4180) and `--no-open` leaves the browser alone. `hq roles` lists the roles and teams you can hire, `hq hire <role> [--name] [--provider] [--model] [--effort] [--room]` and `hq team <team>` add bots, `hq list` shows them and `hq remove <bot>` deletes one. Bots are Markdown files in `.maverick/office/bots/`. `office` is an alias.
+`hq` opens [Maverick HQ](../hq/index.md), an office where configurable AI bots work in parallel, in an app of its own. `hq flows` lists its [flows](../hq/flows.md) and when each one starts next. `hq start`, `hq stop` and `hq status` run it in the background, so bots and routines go on with the terminal and the browser closed. `--port <n>` chooses the port (default: the first free one from 4180) and `--no-open` leaves the browser alone. `hq roles` lists the roles and teams you can hire, `hq hire <role> [--name] [--provider] [--model] [--effort] [--room]` and `hq team <team>` add bots, `hq list` shows them and `hq remove <bot>` deletes one. Bots are Markdown files in `.maverick/office/bots/`. `office` is an alias.
 
 ### Project intelligence
 
