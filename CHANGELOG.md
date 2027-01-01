@@ -4,6 +4,8 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 
 ## [Unreleased]
 
+## [1.13.0] - 2027-01-01
+
 ### Added: flows, routines and connections in Maverick HQ
 - **Flows**: draw how work goes, on paper. 19 kinds of step: ask a bot, repeat until another bot passes the work, the same work for every item of a list side by side, meetings, conditions, paths, questions for you, waits, commands, pull requests, messages and any web API. Drag lines, drop one on empty paper to add a step, undo up to 100 changes, or use the list view with the keyboard or a phone.
 - **Results without guessing**: a step uses what earlier ones gave by picking it from a list that shows the value it had last time. Bots answer with named, checked values.
