@@ -46,7 +46,18 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
   const token = randomBytes(24).toString('hex');
   // The index is kept only as the JSON the page receives, serialized once per build.
   const cache = createIndexCache(); let body = null, timer = null;
-  const buildIndex = async () => { const index = await buildProjectIndex(cwd, { cache }), next = Buffer.from(JSON.stringify(index)); await cacheProjectIndex(cwd, index, next); body = next; };
+  // Tasks shown from another git worktree, by id, and the task folders of those worktrees.
+  let homes = new Map(), taskRoots = [], follow = () => {};
+  const buildIndex = async () => {
+    const index = await buildProjectIndex(cwd, { cache, worktrees: true }), next = Buffer.from(JSON.stringify(index)); await cacheProjectIndex(cwd, index, next); body = next;
+    homes = new Map(index.tasks.filter(task => task.worktree).map(task => [task.id, task.worktree])); taskRoots = index.worktrees.map(item => item.taskRoot); follow(taskRoots);
+  };
+  // Such a task is read-only here: its files, and the code they describe, are in that worktree.
+  const local = task => {
+    const home = homes.get(String(task || ''));
+    if (home) throw Object.assign(new Error(`This task is being worked on in the ${home.name} worktree, so Lens shows it read-only here. Run Maverick in ${home.path} to change it.`), { status: 409 });
+    return task;
+  };
   await buildIndex();
   let devtools = null, building = null, version = 0, generation = 0;
   const clients = new Set();
@@ -98,16 +109,16 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
         const state = await readState(item.dir, flow.name);
         return json(res, 200, { task, flow: { name: flow.name, description: flow.description, contract: flow.contract, gates: flow.gates }, state, lastRun: state.runs.at(-1) || null });
       }
-      if (url.pathname === '/api/task') return json(res, 200, await taskDetail(cwd, url.searchParams.get('task')));
-      if (url.pathname === '/api/explain/answer' && req.method === 'POST') { const body = await requestBody(req); requireSlug(body.task); const state = await answerExplainBack(cwd, body.task, String(body.id || ''), String(body.text || ''), typeof body.by === 'string' && body.by.trim() ? body.by.trim() : undefined); await refresh(); return json(res, 200, state); }
-      if (url.pathname === '/api/artifact') return json(res, 200, await taskArtifact(cwd, url.searchParams.get('task'), url.searchParams.get('file')));
+      if (url.pathname === '/api/task') { const task = url.searchParams.get('task'); return json(res, 200, await taskDetail(cwd, task, homes.get(task))); }
+      if (url.pathname === '/api/explain/answer' && req.method === 'POST') { const body = await requestBody(req); requireSlug(body.task); local(body.task); const state = await answerExplainBack(cwd, body.task, String(body.id || ''), String(body.text || ''), typeof body.by === 'string' && body.by.trim() ? body.by.trim() : undefined); await refresh(); return json(res, 200, state); }
+      if (url.pathname === '/api/artifact') { const task = url.searchParams.get('task'); return json(res, 200, await taskArtifact(cwd, task, url.searchParams.get('file'), homes.get(task))); }
       if (url.pathname === '/api/runs') return json(res, 200, { runs: await allRuns(cwd) });
-      if (url.pathname === '/api/action' && req.method === 'POST') { const body = await requestBody(req); requireSlug(body.task); const result = await runAction(cwd, main, body); await refresh(); return json(res, 200, result); }
+      if (url.pathname === '/api/action' && req.method === 'POST') { const body = await requestBody(req); requireSlug(body.task); local(body.task); const result = await runAction(cwd, main, body); await refresh(); return json(res, 200, result); }
       if (url.pathname === '/api/agents' && req.method === 'GET') return json(res, 200, await agents.providers());
       if (url.pathname === '/api/agents/runs') return json(res, 200, await agents.runs());
       if (url.pathname === '/api/agents/run' && req.method === 'GET') return json(res, 200, agents.get(url.searchParams.get('id')));
       if (url.pathname === '/api/agents/transcript') return json(res, 200, await agents.transcript(url.searchParams.get('task'), url.searchParams.get('file')));
-      if (url.pathname === '/api/agents/run' && req.method === 'POST') { const run = await agents.start(await requestBody(req)); await refresh(); return json(res, 202, run); }
+      if (url.pathname === '/api/agents/run' && req.method === 'POST') { const body = await requestBody(req); local(body.task); const run = await agents.start(body); await refresh(); return json(res, 202, run); }
       if (url.pathname === '/api/agents/stop' && req.method === 'POST') return json(res, 200, agents.stop((await requestBody(req)).id));
       if (url.pathname === '/api/agents/models') return json(res, 200, await agents.models(url.searchParams.get('provider')));
       if (url.pathname === '/api/agents/stage' && req.method === 'POST') { const result = await agents.setStage(await requestBody(req)); await refresh(); return json(res, 200, result); }
@@ -157,6 +168,7 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
         const invoke = async argv => main(argv, cwd);
         const result = await exclusive(() => runFlow({ cwd, task, taskDir: item.dir, invoke }, flow, { reset: Boolean(body.reset), autoApprove: body.autoApprove === true }));
         await refresh();
+        local(task);
         return json(res, 200, { flow: flow.name, task, run: result.run, next: result.next, notes: result.notes });
       }
       if (url.pathname === '/api/task-flow/auto-approve' && req.method === 'POST') { const result = await setAutoApprove(cwd, main, await requestBody(req)); await refresh(); return json(res, 200, result); }
@@ -168,6 +180,7 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
         if (!flow.gates.some(candidate => candidate.id === gateId && ['approval', 'judge'].includes(candidate.type))) return json(res, 404, { error: 'Approval gate not found.' });
         const by = typeof body.by === 'string' && body.by.trim().slice(0, 80) || 'human', reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 500) : undefined;
         const invoke = async argv => main(argv, cwd);
+        local(task);
         const { approval, run, next } = await exclusive(() => recordApproval({ cwd, task, taskDir: item.dir, invoke }, flow, gateId, { decision, by, reason }));
         await refresh();
         return json(res, 200, { approval, outcome: run?.outcome || null, next });
@@ -193,7 +206,20 @@ export async function startLens({ cwd, host = '127.0.0.1', port = 4173, watch = 
       if (name && /[\\/]loops[\\/]/.test(String(name))) { loops.onFileChange(name); return; }
       onProjectChange();
     });
-    server.once('close', () => { clearTimeout(timer); watcher.close(); for (const client of clients) client.end(); });
+    // The task files of the other worktrees decide what the task list shows, so those folders are
+    // watched too: only them, never the code around them, and not the loop state or logs inside.
+    const watched = new Map();
+    follow = roots => {
+      for (const [dir, item] of watched) if (!roots.includes(dir)) { item.close(); watched.delete(dir); }
+      for (const dir of roots) if (!watched.has(dir)) {
+        try {
+          const item = fsWatch(dir, { recursive: true }, (_event, name) => { if (!name || !/(?:^|[\\/])(?:loops|evidence)[\\/]/.test(String(name))) onProjectChange(); });
+          item.on('error', () => { item.close(); watched.delete(dir); }); watched.set(dir, item);
+        } catch { /* a worktree with no task folder yet: the next build tries again */ }
+      }
+    };
+    follow(taskRoots);
+    server.once('close', () => { clearTimeout(timer); watcher.close(); for (const item of watched.values()) item.close(); for (const client of clients) client.end(); });
   }
   server.once('close', () => { agents.close(); loops.close(); });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(Number(port), host, resolve); }); return server;

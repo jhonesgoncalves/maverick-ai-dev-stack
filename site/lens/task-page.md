@@ -15,6 +15,10 @@
 | **Details** | Stage (*n* of *m*), workflow, subtasks done, acceptance criteria with a test, evidence captured or pending, the pull request once it is open, who finished the task and when, created and updated dates. |
 | **Run** | Every task command Lens may run, one click each. |
 
+### Tasks in another worktree
+
+When Lens shows a task from [another git worktree](./inbox-and-tasks.md#tasks-in-other-worktrees), the header carries that worktree's tag and a notice with its folder. The page shows that copy and cannot change it: **Next step** copies the command with a `cd` to the worktree in front, subtask statuses and gates are shown without their controls, and a **Worktree** card with the branch and the folder takes the place of **Run**.
+
 ## Next step
 
 The rail always proposes exactly one thing to do, chosen from the stage:

@@ -12,6 +12,7 @@ import { INSTRUCTION_ADAPTERS } from './instruction-adapters.js';
 import { inspectProject } from './project-tools.js';
 import { IGNORED_DIRS, packageVersion, sectionBody } from './util.js';
 import { loadGraph } from '../subtasks/graph.js';
+import { tasksInWorktrees } from './task-worktrees.js';
 
 const exec = promisify(execFile);
 async function text(p) { try { return await readFile(p, 'utf8'); } catch { return ''; } }
@@ -36,16 +37,32 @@ async function subtaskSummary(dir) { try { const graph = await loadGraph(dir); r
 async function flowSummary(dir) { const states = []; for (const entry of await entries(join(dir, 'flows'))) if (entry.name.endsWith('.json')) { try { const state = JSON.parse(await text(join(dir, 'flows', entry.name))); states.push({ flow: state.flow, status: state.status || 'not run', runs: state.runs?.length || 0 }); } catch { /* ignore unreadable state */ } } return states; }
 /** What a long-lived caller keeps between builds, so a rebuild reads only the files that changed. */
 export const createIndexCache = () => ({ scans: new Map(), docs: new Map() });
-/** Builds the project index. Pass one `cache` from createIndexCache() to every build of the same project. */
-export async function buildProjectIndex(cwd, { cache = createIndexCache() } = {}) {
+/** What the index says about one task, read from its folder. */
+async function describeTask(dir, id) {
+  const meta = JSON.parse((await text(join(dir, 'TASK.json'))) || '{}'), preset = requirePreset(meta.workflow || 'standard');
+  const [prd, spec] = await Promise.all([text(join(dir, 'PRD.md')), text(join(dir, 'TECHSPEC.md'))]);
+  const files = (await entries(dir)).filter(x => x.isFile()).map(x => x.name), reports = files.filter(x => /EVIDENCE|FINDINGS|SECURITY|DEPENDENCY|SCOPE|HANDOFF|READINESS|CHECKPOINT|POLICY/i.test(x));
+  const state = await taskStage(dir, preset, id);
+  return { id, title: meta.idea || title(prd, id), idea: meta.idea || '', preset: preset.id, stages: preset.stages, stage: state.stage, next: state.next, goal: section(prd, 'Overview'), acceptanceCriteria: section(prd, 'Acceptance Criteria'), scope: section(spec, 'File References'), outOfScope: section(prd, 'Non-Goals'), verification: section(spec, 'Test Plan'), artifacts: files, reports, validation: files.includes('EVIDENCE.md') ? 'evidence captured' : 'verification pending', subtasks: await subtaskSummary(dir), flows: await flowSummary(dir), pullRequest: meta.pullRequest || null, done: meta.done || null, updated: (await stat(dir)).mtime.toISOString() };
+}
+/**
+ * Builds the project index. Pass one `cache` from createIndexCache() to every build of the same project.
+ * With `worktrees`, a task that another git worktree has further along, or that only another worktree
+ * has, is described from there and carries `worktree` ({ name, branch, path, dir }).
+ */
+export async function buildProjectIndex(cwd, { cache = createIndexCache(), worktrees = false } = {}) {
   const root = resolve(cwd), [config, project] = await Promise.all([loadConfig(root), inspectProject(root)]);
   const taskBase = join(root, config.taskRoot); const tasks = [];
-  for (const entry of await entries(taskBase)) if (entry.isDirectory()) {
-    const dir = join(taskBase, entry.name), meta = JSON.parse((await text(join(dir, 'TASK.json'))) || '{}'), preset = requirePreset(meta.workflow || 'standard');
-    const [prd, spec] = await Promise.all([text(join(dir, 'PRD.md')), text(join(dir, 'TECHSPEC.md'))]);
-    const files = (await entries(dir)).filter(x => x.isFile()).map(x => x.name), reports = files.filter(x => /EVIDENCE|FINDINGS|SECURITY|DEPENDENCY|SCOPE|HANDOFF|READINESS|CHECKPOINT|POLICY/i.test(x));
-    const state = await taskStage(dir, preset, entry.name);
-    tasks.push({ id: entry.name, title: meta.idea || title(prd, entry.name), idea: meta.idea || '', preset: preset.id, stages: preset.stages, stage: state.stage, next: state.next, goal: section(prd, 'Overview'), acceptanceCriteria: section(prd, 'Acceptance Criteria'), scope: section(spec, 'File References'), outOfScope: section(prd, 'Non-Goals'), verification: section(spec, 'Test Plan'), artifacts: files, reports, validation: files.includes('EVIDENCE.md') ? 'evidence captured' : 'verification pending', subtasks: await subtaskSummary(dir), flows: await flowSummary(dir), pullRequest: meta.pullRequest || null, done: meta.done || null, updated: (await stat(dir)).mtime.toISOString() });
+  for (const entry of await entries(taskBase)) if (entry.isDirectory()) tasks.push(await describeTask(join(taskBase, entry.name), entry.name));
+  let others = null;
+  if (worktrees) {
+    const found = await tasksInWorktrees(root, config.taskRoot, tasks), only = [];
+    for (const [id, home] of found.homes) {
+      const task = { ...await describeTask(home.dir, id), worktree: home }, at = tasks.findIndex(item => item.id === id);
+      if (at < 0) only.push(task); else tasks[at] = task;
+    }
+    tasks.push(...only.sort((a, b) => a.id.localeCompare(b.id)));
+    others = found.worktrees.map(item => ({ name: item.name, branch: item.branch, path: item.path, taskRoot: join(item.cwd, config.taskRoot) }));
   }
   const docs = []; const adrs = []; const specs = [];
   const read = new Map(); let docBytes = 0;
@@ -79,6 +96,6 @@ export async function buildProjectIndex(cwd, { cache = createIndexCache() } = {}
     ...tasks.filter(task => !task.done && task.validation !== 'evidence captured').map(task => ({ id: `evidence-${task.id}`, title: `Capture verification for ${task.id}`, detail: 'The task has no EVIDENCE.md yet.', kind: 'verification', preset: task.preset || 'standard' }))
   ].slice(0, 12);
   const capabilities = [{ id: 'workflow', name: 'Idea to tasks pipeline', category: 'workflow', description: 'maverick new turns an idea into a PRD, a technical spec and a task graph with your AI agent, then builds, verifies and reviews it.', status: 'available', commands: ['new', 'instructions', 'generate', 'validate', 'subtask', 'flow'] }, { id: 'project-map', name: 'Project intelligence', category: 'project-intelligence', description: 'Languages, frameworks, verification commands, resolved import graph, cycles, impact, hotspots and a read-only MCP server for any stack.', status: 'available', commands: ['map', 'stack', 'graph', 'impact', 'hotspots', 'mcp', 'doctor'] }, { id: 'review', name: 'Evidence and review gates', category: 'review', description: 'Verification, scope, security, dependencies and merge readiness.', status: 'available', commands: ['verify', 'review', 'guard', 'security', 'deps', 'readiness'] }, { id: 'governance', name: 'Governance and handoff', category: 'automation', description: 'Policy, handoff, learnings, PR draft and CI generator.', status: 'available', commands: ['policy', 'handoff', 'learn', 'pr', 'ci'] }, { id: 'adapters', name: 'AI adapters', category: 'adapter', description: 'Local adapter templates for supported coding tools.', status: 'available', commands: ['adapter'] }, { id: 'agent-runtime', name: 'Agent runtime', category: 'automation', description: 'Headless Claude Code, Codex, Cursor, Gemini CLI, Antigravity, Copilot CLI, Kiro, OpenCode or custom agents with trusted providers, permission ceilings, routing by subtask type, hooks and transcripts.', status: 'available', commands: ['agent', 'flow'] }, { id: 'capabilities', name: 'Capability manager', category: 'adapter', description: 'Install skills, agents, commands and MCP servers into Claude Code, Codex, Cursor, Copilot, Gemini CLI, Antigravity, Windsurf, Kiro and OpenCode with a lockfile and drift detection.', status: 'available', commands: ['catalog', 'add', 'remove', 'installed', 'sync'] }, { id: 'lab', name: 'Maverick Lab', category: 'lab', description: 'Experiments and measurement scorecards.', status: lab.length ? 'available' : 'not configured', commands: [] }];
-  return { generatedAt: new Date().toISOString(), project: { ...project, root, version: packageVersion, activePreset: config.workflow.default, activeAdapter: config.adapter, packageManager: project.packageManagers[0] || 'unknown' }, commands: commandRegistry, presets: Object.values(presets).map(p => ({ ...p, usageCount: tasks.filter(t => t.preset === p.id).length, source: 'built-in' })), tasks, specs, docs, adrs, modules, couplings, graph: { health: graph.health, cycles: graph.cycles, hubs: graph.hubs, hotspots, truncated: Boolean(graph.truncated) }, improvements, git: { branch: branch || 'not a Git repository', changes: status.split('\n').filter(Boolean), commits: log.split('\n').filter(Boolean) }, adapters, agents, workflows, lab, capabilities, signals };
+  return { generatedAt: new Date().toISOString(), project: { ...project, root, version: packageVersion, activePreset: config.workflow.default, activeAdapter: config.adapter, packageManager: project.packageManagers[0] || 'unknown' }, commands: commandRegistry, presets: Object.values(presets).map(p => ({ ...p, usageCount: tasks.filter(t => t.preset === p.id).length, source: 'built-in' })), tasks, ...(others && { worktrees: others }), specs, docs, adrs, modules, couplings, graph: { health: graph.health, cycles: graph.cycles, hubs: graph.hubs, hotspots, truncated: Boolean(graph.truncated) }, improvements, git: { branch: branch || 'not a Git repository', changes: status.split('\n').filter(Boolean), commits: log.split('\n').filter(Boolean) }, adapters, agents, workflows, lab, capabilities, signals };
 }
 export async function cacheProjectIndex(cwd, index, body = JSON.stringify(index)) { const dir = join(cwd, '.maverick', 'cache'); await mkdir(dir, { recursive: true }); const path = join(dir, 'project-index.json'); await writeFile(path, body); return path; }

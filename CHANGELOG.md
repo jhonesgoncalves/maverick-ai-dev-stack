@@ -4,6 +4,11 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 
 ## [Unreleased]
 
+### Added: Lens shows tasks from other git worktrees
+- A task planned in one checkout and built in a git worktree of its own used to look stuck in Lens: the checkout Lens runs in still had the task files as planned. Lens now reads the task folders of every worktree of the repository and shows each task from the copy that is furthest along (later stage, then more finished subtasks), with a tag naming the worktree. Tasks that only a worktree has are listed too.
+- A task shown from another worktree is read-only in Lens: the task page copies the command to run there, and requests that would change the task answer `409`. A tie keeps the local copy, a task finished locally stays finished, and a merged worktree with no uncommitted task changes is ignored.
+- Lens watches the task folder of each other worktree, so the list follows an agent working there. Nothing else in those worktrees is read or watched. `maverick status` and the MCP index still describe the current checkout only.
+
 ## [1.11.1] - 2026-12-16
 
 ### Fixed: Lens memory and CPU use

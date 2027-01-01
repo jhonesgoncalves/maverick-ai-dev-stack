@@ -1,4 +1,4 @@
-import { esc, icon, LANES, OUTCOME, pill, plural, STAGE_LABEL, taskState, timeAgo } from '../lib.js';
+import { esc, icon, LANES, OUTCOME, pill, plural, STAGE_LABEL, taskState, timeAgo, worktreePill } from '../lib.js';
 import { loadAgentRuns, loadRuns, store } from '../app.js';
 import { finishTask, runFlowFor } from './task.js';
 import { fixWithAgent, startAgent } from './agents.js';
@@ -22,6 +22,8 @@ function decisions(tasks) {
     else if (s.kind === 'ship') items.push({ tone: 'ok', ic: 'pr', rank: 3, title: `${task.title} is ready to ship`, text: 'Every gate passed and review is recorded. The pr flow drafts the pull request, waits for your approval and opens it.', task, actions: `<button class="btn sm primary" data-act="rerun" data-task="${esc(task.id)}" data-flow="pr">${icon('pr')}Open pull request</button><a class="btn sm" href="${open}">Open</a>` });
     else if (s.kind === 'merge') items.push({ tone: 'ok', ic: 'pr', rank: 3, title: `${task.title} has an open pull request`, text: 'Once it merges, finish the task.', task, actions: `<a class="btn sm" href="${esc(task.pullRequest.url)}" target="_blank" rel="noreferrer">${icon('external')}Pull request</a><button class="btn sm primary" data-act="finish" data-task="${esc(task.id)}">${icon('check')}Finish</button>` });
   }
+  // A task shown from another worktree is acted on there: here it only opens.
+  for (const item of items) if (item.task.worktree) item.actions = `<a class="btn sm" href="#/tasks/${encodeURIComponent(item.task.id)}">Open</a>`;
   return items.sort((a, b) => a.rank - b.rank);
 }
 
@@ -62,13 +64,13 @@ export async function render() {
     <div class="grid-2">
       <div class="stack">
         <section class="card"><div class="card-head"><h3>Your queue</h3><span class="count">${items.length}</span><div class="right"><a class="btn ghost sm" href="#/tasks">All tasks ${icon('chev')}</a></div></div>
-          ${items.length ? items.map(i => `<div class="attn"><div class="ic ${i.tone}">${icon(i.ic)}</div><div class="body"><b>${esc(i.title)}</b><p>${esc(i.text)}</p><div class="meta"><span class="pill">${esc(i.task.preset)}</span><span class="pill accent">${esc(STAGE_LABEL[i.task.stage] || i.task.stage)}</span><a class="faint mono" style="font-size:11.5px" href="#/tasks/${encodeURIComponent(i.task.id)}">${esc(i.task.id)}</a></div></div><div class="go">${i.actions}</div></div>`).join('')
+          ${items.length ? items.map(i => `<div class="attn"><div class="ic ${i.tone}">${icon(i.ic)}</div><div class="body"><b>${esc(i.title)}</b><p>${esc(i.text)}</p><div class="meta"><span class="pill">${esc(i.task.preset)}</span><span class="pill accent">${esc(STAGE_LABEL[i.task.stage] || i.task.stage)}</span>${worktreePill(i.task)}<a class="faint mono" style="font-size:11.5px" href="#/tasks/${encodeURIComponent(i.task.id)}">${esc(i.task.id)}</a></div></div><div class="go">${i.actions}</div></div>`).join('')
             : `<div class="empty-state" style="padding:32px"><div class="glyph">${icon('check')}</div><h3>You're clear</h3><p>No approvals, failures or ready subtasks right now.</p></div>`}
         </section>
         <section class="card"><div class="card-head"><h3>Delivery pipeline</h3><span class="count">${plural(tasks.length, 'task')}</span><div class="right"><a class="btn ghost sm" href="#/tasks?view=board">Board ${icon('chev')}</a></div></div>
           <div class="pipeline" style="grid-template-columns:repeat(${lanes.length},minmax(0,1fr))">${lanes.map(l => `<div><small>${l.label}</small><strong>${l.n}</strong><div class="bar"><i style="width:${tasks.length ? Math.round(l.n / tasks.length * 100) : 0}%;${['ship', 'done'].includes(l.id) ? 'background:var(--ok)' : ''}"></i></div></div>`).join('')}</div>
         </section>
-        ${upNext.length ? `<section class="card"><div class="card-head"><h3>Up next</h3></div>${upNext.map(t => `<div class="run-row" data-go="#/tasks/${encodeURIComponent(t.id)}" style="cursor:pointer"><span class="dot ${taskState(t).tone}"></span><div class="t"><b>${esc(t.title)}</b><small>${esc(t.next || '')}</small></div>${pill(STAGE_LABEL[t.stage] || t.stage, 'info')}</div>`).join('')}</section>` : ''}
+        ${upNext.length ? `<section class="card"><div class="card-head"><h3>Up next</h3></div>${upNext.map(t => `<div class="run-row" data-go="#/tasks/${encodeURIComponent(t.id)}" style="cursor:pointer"><span class="dot ${taskState(t).tone}"></span><div class="t"><b>${esc(t.title)}</b><small>${esc(t.next || '')}</small></div>${worktreePill(t)}${pill(STAGE_LABEL[t.stage] || t.stage, 'info')}</div>`).join('')}</section>` : ''}
       </div>
       <div class="stack">
         ${liveAgents.length || liveLoops.length ? `<section class="card"><div class="card-head"><h3>Agents working</h3><span class="count">${liveAgents.length + liveLoops.length}</span></div>${liveLoops.map(loop => `<a class="run-row" href="#/loops/${encodeURIComponent(loop.task)}/${encodeURIComponent(loop.id)}"><span class="spin"></span><div class="t"><b>Loop · ${esc(loop.task)}</b><small>iteration ${loop.iteration}${loop.maxIterations ? `/${loop.maxIterations}` : ''} · ${loop.accepted} kept · started ${esc(timeAgo(loop.startedAt))}</small></div>${pill('loop', 'accent')}</a>`).join('')}${liveAgents.map(r => `<a class="run-row" href="#/runs/agent/${esc(r.id)}"><span class="spin"></span><div class="t"><b>${esc(r.providerName)} · ${esc(r.task)}</b><small>${r.subtask ? `subtask ${esc(r.subtask)} · ` : ''}started ${esc(timeAgo(r.startedAt))}</small></div>${pill('live', 'accent')}</a>`).join('')}</section>` : ''}

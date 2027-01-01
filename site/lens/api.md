@@ -63,6 +63,10 @@ Everything the task page shows: `id`, `title`, `workflow`, `stages`, `stage`, `n
 
 One Markdown file of the task: `{ file, content }`. `file` must be `NAME.md` or `subtasks/NAME.md`.
 
+### Tasks in other worktrees
+
+A task that Lens shows from another git worktree has `worktree: { name, branch, path }` in `GET /api/task` (`null` otherwise) and `worktree: { name, branch, path, dir }` in the `tasks` of `GET /api/project`, which also lists the other worktrees of the repository in `worktrees[]` (`name`, `branch`, `path`, `taskRoot`). Both endpoints and `GET /api/artifact` read that copy. Every request that would change such a task (`/api/action`, `/api/task-flow/run`, `/api/task-flow/approval`, `/api/agents/run`, `/api/explain/answer`) answers `409` with the worktree to use.
+
 ### `POST /api/improvements`
 
 Creates a task with `maverick new`.

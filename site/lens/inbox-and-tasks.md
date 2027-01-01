@@ -82,6 +82,14 @@ A project without tasks shows a single call to action: **New task**.
 
 Click a row or card, or focus it and press `Enter`, to open [the task page](./task-page.md).
 
+### Tasks in other worktrees
+
+A task is often planned in one checkout and built in a git worktree of its own, where an agent changes the task files along with the code. Lens reads the task folders of every worktree of the repository and shows each task from the copy that is furthest along: the later stage, then the most finished subtasks. A tie keeps the copy of the checkout Lens runs in, and a task finished there stays finished.
+
+- A task shown from another worktree carries a tag with that worktree's branch (or its folder name, when it has no branch). Tasks that only a worktree has are listed too.
+- Such a task is **read-only** in Lens: its files, and the code they describe, are in the other worktree. The queue offers *Open* instead of an action, and [the task page](./task-page.md#tasks-in-another-worktree) gives the command to run there.
+- A worktree whose commit the current checkout already contains is ignored unless it has uncommitted changes in that task's folder, so a merged worktree left on disk never brings back an old state.
+
 ## Creating a task
 
 Press `N`, choose **New task** in the top bar or the palette, or use **Create task** on a Devtools finding.
