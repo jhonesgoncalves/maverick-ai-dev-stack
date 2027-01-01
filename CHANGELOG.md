@@ -4,6 +4,8 @@ All notable changes follow Semantic Versioning. Write user-facing changes under 
 
 ## [Unreleased]
 
+## [1.12.0] - 2027-01-01
+
 ### Added: Maverick HQ, an office where your AI bots work in parallel
 - `maverick hq` opens an app of its own: an isometric office drawn in ink, with a named room for each part of the team, a café, a meeting table and your desk. `maverick hq start|stop|status` runs it in the background, so bots and routines go on with the terminal and the browser closed. Several projects can have theirs open at once. Lens has a page that starts and opens it.
 - Bots are configurable AI workers: a role, instructions, an engine (any provider Maverick knows, with its model and reasoning), an access level, a face, a room, a reviewer, routines and notes. Hire one of 14 roles, one of 5 teams, or describe the bot in a sentence and check the draft.
